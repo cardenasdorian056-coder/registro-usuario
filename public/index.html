@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drogueria Don Marcos</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="loginView" class="login-view">
+    <section class="login-card">
+      <div class="brand"><span class="brand-mark">DM</span><div><strong>Drogueria</strong><small>Don Marcos</small></div></div>
+      <h1>Iniciar sesion</h1>
+      <p class="muted">Accede con una cuenta de demostracion.</p>
+      <form id="loginForm">
+        <label>Correo electronico<input type="email" name="email" required value="admin@donmarcos.demo"></label>
+        <label>Contrasena<input type="password" name="password" required value="Demo123*"></label>
+        <button class="primary" type="submit">Ingresar</button>
+      </form>
+      <div id="loginError" class="alert error" hidden></div>
+      <details class="demo-credentials"><summary>Credenciales de demostracion</summary>
+        <p>Administrador: admin@donmarcos.demo</p><p>Empleado: empleado@donmarcos.demo</p>
+        <p>Enfermera: enfermera@donmarcos.demo</p>
+        <p>Contrasena comun: <code>Demo123*</code></p>
+      </details>
+      <button id="scheduleLink" class="schedule-link" type="button">Consultar horarios publicos de citas</button>
+    </section>
+  </div>
+  <section id="publicScheduleView" class="public-schedule" hidden>
+    <button id="backToLogin" class="secondary" type="button">Volver a inicio de sesion</button>
+    <h1>Horarios de citas</h1>
+    <p>Consulta los horarios disponibles. No se muestran datos personales de los pacientes.</p>
+    <div id="publicScheduleContent"></div>
+  </section>
+
+  <div id="appView" hidden>
+    <aside class="sidebar">
+      <div class="brand sidebar-brand"><span class="brand-mark">DM</span><div><strong>Drogueria</strong><small>Don Marcos</small></div></div>
+      <nav id="mainNav"></nav>
+      <button id="logoutBtn" class="nav-item logout">Cerrar sesión</button>
+    </aside>
+    <main>
+      <header class="topbar"><button id="menuBtn" class="menu-btn" aria-label="Abrir menu">☰</button><div><strong id="pageTitle">Panel</strong><small id="currentUser"></small></div></header>
+      <section id="content" class="content"></section>
+    </main>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card"><div class="modal-header"><h2 id="modalTitle"></h2><button id="closeModal" class="icon-btn" aria-label="Cerrar">×</button></div><div id="modalBody"></div></div>
+  </div>
+  <div id="toastRegion" class="toast-region"></div>
+  <script src="/js/app.js"></script>
+</body>
+</html>
