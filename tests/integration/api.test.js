@@ -39,6 +39,41 @@ test("venta actualiza inventario y permiso empleado puede operar", async () => {
   } finally { server.close(); }
 });
 
+test("cliente requiere cedula, se vincula a la venta y aparece en la factura", async () => {
+  const { server, base } = await start();
+  try {
+    let response = await fetch(`${base}/api/auth/login`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "empleado@donmarcos.demo", password: "Demo123*" })
+    });
+    const employee = await response.json();
+    const headers = { "content-type": "application/json", authorization: `Bearer ${employee.token}` };
+    const customerData = { name: "Cliente de prueba", cedula: "12345678901", phone: "3000000000", email: "" };
+
+    response = await fetch(`${base}/api/customers`, { method: "POST", headers, body: JSON.stringify(customerData) });
+    assert.equal(response.status, 201);
+    const customer = await response.json();
+    assert.equal(customer.document, customerData.cedula);
+    assert.equal(customer.cedula, customerData.cedula);
+
+    response = await fetch(`${base}/api/customers`, { method: "POST", headers, body: JSON.stringify(customerData) });
+    assert.equal(response.status, 409);
+
+    response = await fetch(`${base}/api/sales`, {
+      method: "POST", headers,
+      body: JSON.stringify({ customerId: customer.id, items: [{ productId: "prd-1", quantity: 1 }] })
+    });
+    assert.equal(response.status, 201);
+    const sale = await response.json();
+    assert.equal(sale.customerCedula, customerData.cedula);
+    assert.equal(sale.customerName, customerData.name);
+    assert.equal(sale.items[0].unitPrice, 5000);
+    assert.equal(sale.items[0].subtotal, 5000);
+    assert.equal(sale.total, 5000);
+    assert.equal(sale.responsibleId, employee.user.id);
+  } finally { server.close(); }
+});
+
 test("usuario se agrega una sola vez, puede editarse con foto y cliente no ve el inventario administrativo", async () => {
   const { server, base } = await start();
   try {

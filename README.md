@@ -70,6 +70,14 @@ npm run test:unit
 npm run test:integration
 ```
 
+Para incluir la prueba transaccional contra MariaDB de XAMPP (usa los registros demostrativos y revierte los cambios al terminar):
+
+```powershell
+$env:RUN_MYSQL_INTEGRATION = "1"
+npm test
+Remove-Item Env:RUN_MYSQL_INTEGRATION
+```
+
 ## Historias de usuario
 
 **HU-001 - Iniciar sesion**  

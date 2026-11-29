@@ -6,6 +6,10 @@ const sessionContext = new AsyncLocalStorage();
 const number = value => value === null || value === undefined ? value : Number(value);
 const sqlDateTime = value => {
   if (!value) return value;
+  if (typeof value === "string") {
+    const sqlValue = value.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?$/);
+    if (sqlValue) return `${sqlValue[1]} ${sqlValue[2]}.${(sqlValue[3] || "0").padEnd(3, "0")}`;
+  }
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;
   return date.toISOString().slice(0, 23).replace("T", " ");
@@ -90,6 +94,16 @@ function createMySqlRepository(pool) {
   }
 
   async function get(collection, id) {
+    if (collection === "products") {
+      const lock = sessionContext.getStore() ? " FOR UPDATE" : "";
+      const rows = await query(`SELECT p.id,p.code,p.barcode,p.name,p.description,c.name AS category,p.supplier_id AS supplierId,
+        p.purchase_price AS purchasePrice,p.sale_price AS salePrice,p.quantity,p.min_stock AS minStock,p.net_weight AS netWeight,
+        p.entry_date AS entryDate,p.expiration_date AS expirationDate,p.active
+        FROM products p JOIN categories c ON c.id=p.category_id WHERE p.id=?${lock}`, [id]);
+      const row = rows[0];
+      return row ? { ...row, purchasePrice: number(row.purchasePrice), salePrice: number(row.salePrice),
+        quantity: number(row.quantity), minStock: number(row.minStock), active: Boolean(row.active) } : null;
+    }
     const rows = await list(collection);
     return rows.find(row => row.id === id) || null;
   }
@@ -242,7 +256,7 @@ function createMySqlRepository(pool) {
       return row ? { ...row, passwordHash: row.password_hash, password_hash: undefined, active: Boolean(row.active) } : null;
     },
     async createSession(userId) {
-      const token = `ses-${crypto.randomBytes(4).toString("hex")}`;
+      const token = `ses-${crypto.randomBytes(32).toString("hex")}`;
       const tokenHash = crypto.createHash("sha256").update(token).digest();
       await query("INSERT INTO sessions (user_id,token_hash) VALUES (?,?)", [userId,tokenHash]);
       return token;

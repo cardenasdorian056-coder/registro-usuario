@@ -48,6 +48,17 @@ function createRepository(seed = true) {
       state.suppliers = []; state.purchases = []; state.sales = []; state.movements = [];
       state.appointments = []; state.sessions = new Map();
     },
+    async transaction(work) {
+      const snapshot = Object.fromEntries(Object.entries(state).map(([key, value]) => [
+        key, key === "sessions" ? new Map(value) : clone(value)
+      ]));
+      try {
+        return await work();
+      } catch (error) {
+        for (const [key, value] of Object.entries(snapshot)) state[key] = value;
+        throw error;
+      }
+    },
     list(collection, query = {}) {
       let rows = clone(state[collection] || []);
       if (query.active !== undefined) rows = rows.filter(r => String(r.active) === String(query.active));
@@ -104,7 +115,7 @@ function createRepository(seed = true) {
     findUserByEmail(email) { return state.users.find(u => u.email.toLowerCase() === String(email).toLowerCase()) || null;
     },
     createSession(userId) {
-      const token = nextId("ses");
+      const token = `ses-${crypto.randomBytes(32).toString("hex")}`;
       state.sessions.set(token, userId);
       return token;
     },
