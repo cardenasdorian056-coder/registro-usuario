@@ -25,6 +25,57 @@ test("inicio de sesion, proteccion y dashboard", async () => {
   } finally { server.close(); }
 });
 
+test("administrador registra, edita y elimina productos sin romper el inventario", async () => {
+  const { server, base, repository } = await start();
+  try {
+    let response = await fetch(`${base}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "admin@donmarcos.demo", password: "Demo123*" })
+    });
+    const admin = await response.json();
+    const headers = {
+      "content-type": "application/json",
+      authorization: `Bearer ${admin.token}`
+    };
+
+    response = await fetch(`${base}/api/products`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        code: "TEST-PRODUCT-001",
+        name: "Producto de prueba",
+        category: "Medicamentos",
+        purchasePrice: 1200,
+        salePrice: 1800,
+        quantity: 10,
+        minStock: 2,
+        active: true
+      })
+    });
+    assert.equal(response.status, 201);
+    const created = await response.json();
+    assert.equal(created.name, "Producto de prueba");
+    assert.equal((await repository.get("products", created.id)).quantity, 10);
+
+    response = await fetch(`${base}/api/products/${created.id}`, {
+      method: "PUT",
+      headers: { ...headers, "x-edit-password": "1234" },
+      body: JSON.stringify({ name: "Producto editado", salePrice: 2000 })
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).name, "Producto editado");
+    assert.equal((await repository.get("products", created.id)).salePrice, 2000);
+
+    response = await fetch(`${base}/api/products/${created.id}`, {
+      method: "DELETE",
+      headers: { authorization: headers.authorization, "x-edit-password": "1234" }
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await repository.get("products", created.id)).active, false);
+  } finally { server.close(); }
+});
+
 test("venta actualiza inventario y permiso empleado puede operar", async () => {
   const { server, base } = await start();
   try {
@@ -36,6 +87,134 @@ test("venta actualiza inventario y permiso empleado puede operar", async () => {
     assert.equal(sale.total, 10000);
     response = await fetch(`${base}/api/appointments`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${employee.token}` }, body: JSON.stringify({ customerName: "Paciente empleado", professional: "Optometra empleado", date: "2027-02-10", time: "11:00" }) });
     assert.equal(response.status, 201);
+  } finally { server.close(); }
+});
+
+test("empleado puede consultar el detalle completo de una compra registrada", async () => {
+  const { server, base } = await start();
+  try {
+    let response = await fetch(`${base}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "empleado@donmarcos.demo", password: "Demo123*" })
+    });
+    const employee = await response.json();
+    const headers = {
+      "content-type": "application/json",
+      authorization: `Bearer ${employee.token}`
+    };
+
+    response = await fetch(`${base}/api/purchases`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        supplierId: "sup-1",
+        date: "2026-11-28T15:40:00.000Z",
+        items: [{ productId: "prd-1", quantity: 2 }]
+      })
+    });
+    assert.equal(response.status, 201);
+    const created = await response.json();
+    assert.equal(created.total, 6000);
+
+    response = await fetch(`${base}/api/purchases/${created.id}`, {
+      headers: { authorization: headers.authorization }
+    });
+    assert.equal(response.status, 200);
+    const purchase = await response.json();
+    assert.equal(purchase.supplierId, "sup-1");
+    assert.equal(purchase.supplierName, "Proveedor demostrativo 1");
+    assert.equal(purchase.date, "2026-11-28T15:40:00.000Z");
+    assert.deepEqual(purchase.items.map(({ productId, name, quantity, unitPrice, subtotal }) => ({
+      productId, name, quantity, unitPrice, subtotal
+    })), [{
+      productId: "prd-1",
+      name: "Acetaminofen demostrativo",
+      quantity: 2,
+      unitPrice: 3000,
+      subtotal: 6000
+    }]);
+
+    response = await fetch(`${base}/api/suppliers`, {
+      headers: { authorization: headers.authorization }
+    });
+    const supplier = (await response.json()).find(item => item.id === purchase.supplierId);
+    assert.equal(supplier.nit, "900000001");
+    assert.equal(supplier.laboratory, "Laboratorio demostrativo");
+
+    response = await fetch(`${base}/api/purchases/products?search=MED-001`, {
+      headers: { authorization: headers.authorization }
+    });
+    const product = (await response.json()).find(item => item.id === purchase.items[0].productId);
+    assert.equal(product.code, "MED-001");
+    assert.equal(product.purchasePrice, 3000);
+    response = await fetch(`${base}/api/products`, {
+      headers: { authorization: headers.authorization }
+    });
+    const publicProduct = (await response.json()).find(item => item.id === purchase.items[0].productId);
+    assert.equal(publicProduct.purchasePrice, undefined);
+  } finally { server.close(); }
+});
+
+test("compra registra un producto nuevo con su codigo y revierte ambos si falla", async () => {
+  const { server, base, repository } = await start();
+  try {
+    let response = await fetch(`${base}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "empleado@donmarcos.demo", password: "Demo123*" })
+    });
+    const employee = await response.json();
+    const headers = {
+      "content-type": "application/json",
+      authorization: `Bearer ${employee.token}`
+    };
+    const productData = {
+      code: "NEW-PURCHASE-001",
+      name: "Producto nuevo de compra",
+      category: "Vitaminas",
+      purchasePrice: 2400,
+      salePrice: 3500,
+      minStock: 1
+    };
+
+    response = await fetch(`${base}/api/purchases/products?search=${productData.code}`, {
+      headers: { authorization: headers.authorization }
+    });
+    assert.deepEqual(await response.json(), []);
+
+    response = await fetch(`${base}/api/purchases`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        supplierId: "sup-1",
+        items: [{ quantity: 3, newProduct: productData }]
+      })
+    });
+    assert.equal(response.status, 201);
+    const purchase = await response.json();
+    assert.equal(purchase.total, 7200);
+    assert.equal(purchase.items[0].name, productData.name);
+    assert.equal(purchase.items[0].unitPrice, productData.purchasePrice);
+    const savedProduct = (await repository.list("products")).find(item => item.code === productData.code);
+    assert.equal(savedProduct.quantity, 3);
+    assert.equal(savedProduct.supplierId, "sup-1");
+
+    const purchaseCount = (await repository.list("purchases")).length;
+    response = await fetch(`${base}/api/purchases`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        supplierId: "sup-1",
+        items: [
+          { quantity: 1, newProduct: { ...productData, code: "NEW-PURCHASE-ROLLBACK" } },
+          { productId: "missing-product", quantity: 1 }
+        ]
+      })
+    });
+    assert.equal(response.status, 404);
+    assert.equal((await repository.list("products")).some(item => item.code === "NEW-PURCHASE-ROLLBACK"), false);
+    assert.equal((await repository.list("purchases")).length, purchaseCount);
   } finally { server.close(); }
 });
 
@@ -79,7 +258,7 @@ test("usuario se agrega una sola vez, puede editarse con foto y cliente no ve el
   try {
     let response = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "admin@donmarcos.demo", password: "Demo123*" }) });
     const admin = await response.json();
-    const payload = { name: "Usuario foto", email: "foto@demo.local", cedula: "1000000077", password: "Foto12345", role: "Empleado", photo: "data:image/png;base64,aGVsbG8=" };
+    const payload = { name: "Usuario foto", email: "foto@demo.local", cedula: "1000000077", phone: "3001234567", password: "Foto12345", role: "Empleado", photo: "data:image/png;base64,aGVsbG8=" };
     const createOptions = { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` }, body: JSON.stringify(payload) };
     const createResponses = await Promise.all([fetch(`${base}/api/users`, createOptions), fetch(`${base}/api/users`, createOptions)]);
     const createStatuses = createResponses.map(result => result.status).sort();
@@ -90,7 +269,12 @@ test("usuario se agrega una sola vez, puede editarse con foto y cliente no ve el
     response = await fetch(`${base}/api/users`, { headers: { authorization: `Bearer ${admin.token}` } });
     const users = await response.json();
     assert.equal(users.filter(user => user.email === payload.email).length, 1);
-    assert.equal(users.find(user => user.id === created.id).photo, payload.photo);
+    const userDetails = users.find(user => user.id === created.id);
+    assert.equal(userDetails.photo, payload.photo);
+    assert.equal(userDetails.phone, payload.phone);
+    assert.equal(userDetails.cedula, payload.cedula);
+    assert.equal(userDetails.role, payload.role);
+    assert.equal(userDetails.active, true);
 
     response = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "cliente@donmarcos.demo", password: "Demo123*" }) });
     assert.equal(response.status, 403);
@@ -177,6 +361,30 @@ test("panel muestra analiticas vacias y calcula ventas al registrar transaccione
     assert.equal(analytics.topEmployee, undefined);
     assert.equal(analytics.frequentCustomer, undefined);
     const dashboard = await (await fetch(`${base}/api/dashboard`, { headers: { authorization: `Bearer ${employee.token}` } })).json();
+  } finally { server.close(); }
+});
+
+test("grafica de ventas agrupa por cada dia y no por bloques de varios dias", async () => {
+  const { server, base, repository } = await start();
+  try {
+    let response = await fetch(`${base}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "admin@donmarcos.demo", password: "Demo123*" })
+    });
+    const admin = await response.json();
+    repository.add("sales", { id: "daily-sale-1", total: 100, date: "2026-11-20T09:00:00.000Z", items: [] });
+    repository.add("sales", { id: "daily-sale-2", total: 200, date: "2026-11-20T15:00:00.000Z", items: [] });
+    repository.add("sales", { id: "daily-sale-3", total: 300, date: "2026-11-21T11:00:00.000Z", items: [] });
+
+    response = await fetch(`${base}/api/dashboard/analytics`, {
+      headers: { authorization: `Bearer ${admin.token}` }
+    });
+    const analytics = await response.json();
+    assert.deepEqual(analytics.salesByDay, [
+      { date: "2026-11-20", count: 2, revenue: 300 },
+      { date: "2026-11-21", count: 1, revenue: 300 }
+    ]);
   } finally { server.close(); }
 });
 

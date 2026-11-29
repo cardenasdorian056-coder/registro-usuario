@@ -91,21 +91,27 @@ function createApiRouter(repository) {
   router.get("/categories", auth, async (req, res) => res.json(await repository.list("categories")));
   router.post("/categories", auth, allow("Administrador"), async (req, res, next) => {
     try {
+      assert(requiredText(req.body.code), "El codigo de la categoria es obligatorio");
       assert(requiredText(req.body.name), "El nombre de la categoria es obligatorio");
       const categories = await repository.list("categories");
-      assert(!categories.some(category => String(category).toLowerCase() === req.body.name.trim().toLowerCase()), "La categoria ya existe", 409);
-      res.status(201).json({ name: await repository.addCategory(req.body.name.trim()) });
+      const code = req.body.code.trim(), name = req.body.name.trim();
+      assert(!categories.some(category => category.code.toLowerCase() === code.toLowerCase() || category.name.toLowerCase() === name.toLowerCase()), "Esta categoria ya existe", 409);
+      res.status(201).json(await repository.addCategory(code, name));
     } catch (error) { next(error); }
   });
-  router.put("/categories/:name", auth, allow("Administrador"), async (req, res, next) => {
+  router.put("/categories/:name", auth, allow("Administrador"), requireEditPassword, async (req, res, next) => {
     try {
+      assert(requiredText(req.body.code), "El codigo de la categoria es obligatorio");
       assert(requiredText(req.body.name), "El nombre de la categoria es obligatorio");
-      const result = await repository.updateCategory(decodeURIComponent(req.params.name), req.body.name.trim());
+      const oldName=decodeURIComponent(req.params.name),code=req.body.code.trim(),name=req.body.name.trim();
+      const categories=await repository.list("categories");
+      assert(!categories.some(category=>category.name!==oldName&&(category.code.toLowerCase()===code.toLowerCase()||category.name.toLowerCase()===name.toLowerCase())),"Esta categoria ya existe",409);
+      const result = await repository.updateCategory(oldName,code,name);
       assert(result, "Categoria no encontrada", 404);
-      res.json({ name: result });
+      res.json(result);
     } catch (error) { next(error); }
   });
-  router.delete("/categories/:name", auth, allow("Administrador"), async (req, res, next) => {
+  router.delete("/categories/:name", auth, allow("Administrador"), requireEditPassword, async (req, res, next) => {
     try {
       assert(await repository.removeCategory(decodeURIComponent(req.params.name)), "La categoria no existe o tiene productos asociados", 409);
       res.json({ message: "Categoria eliminada" });
@@ -165,6 +171,12 @@ function createApiRouter(repository) {
   });
 
   router.get("/purchases", auth, allow("Administrador", "Empleado"), async (req, res) => res.json(await repository.list("purchases", req.query)));
+  router.get("/purchases/products", auth, allow("Administrador", "Empleado"), async (req, res) => {
+    const products = await repository.list("products", req.query);
+    res.json(products.map(({ id, code, barcode, name, category, purchasePrice, active }) => ({
+      id, code, barcode, name, category, purchasePrice, active
+    })));
+  });
   router.get("/purchases/:id", auth, allow("Administrador", "Empleado"), async (req, res, next) => {
     const purchase = await repository.get("purchases", req.params.id);
     if (!purchase) return next(Object.assign(new Error("Compra no encontrada"), { status: 404 }));

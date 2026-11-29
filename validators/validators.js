@@ -32,7 +32,7 @@ function validateProduct(data) {
   assert(nonNegativeNumber(data.salePrice), "El precio de venta debe ser cero o mayor");
   assert(nonNegativeNumber(data.quantity), "La cantidad debe ser cero o mayor");
   assert(nonNegativeNumber(data.minStock), "El stock minimo debe ser cero o mayor");
-  if (data.supplierId !== undefined) assert(requiredText(data.supplierId), "Debe seleccionar un proveedor");
+  if (data.supplierId) assert(requiredText(data.supplierId), "Debe seleccionar un proveedor");
   if (data.expirationDate && data.entryDate) {
     assert(String(data.expirationDate) >= String(data.entryDate), "La fecha de caducidad no puede ser anterior a la fecha de ingreso");
   }

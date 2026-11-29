@@ -38,10 +38,10 @@ function createMySqlRepository(pool) {
           .map(row => ({ ...row, active: Boolean(row.active) }));
         break;
       case "categories":
-        rows = (await query("SELECT name FROM categories ORDER BY name")).map(row => row.name);
+        rows = await query("SELECT id,code,name FROM categories ORDER BY name");
         break;
       case "products":
-        rows = (await query(`SELECT p.id,p.code,p.barcode,p.name,p.description,c.name AS category,p.supplier_id AS supplierId,
+        rows = (await query(`SELECT p.id,p.code,p.barcode,p.name,p.description,c.name AS category,c.code AS categoryCode,p.supplier_id AS supplierId,
           p.purchase_price AS purchasePrice,p.sale_price AS salePrice,p.quantity,p.min_stock AS minStock,p.net_weight AS netWeight,
           p.entry_date AS entryDate,p.expiration_date AS expirationDate,p.active
           FROM products p JOIN categories c ON c.id=p.category_id`))
@@ -96,7 +96,7 @@ function createMySqlRepository(pool) {
   async function get(collection, id) {
     if (collection === "products") {
       const lock = sessionContext.getStore() ? " FOR UPDATE" : "";
-      const rows = await query(`SELECT p.id,p.code,p.barcode,p.name,p.description,c.name AS category,p.supplier_id AS supplierId,
+      const rows = await query(`SELECT p.id,p.code,p.barcode,p.name,p.description,c.name AS category,c.code AS categoryCode,p.supplier_id AS supplierId,
         p.purchase_price AS purchasePrice,p.sale_price AS salePrice,p.quantity,p.min_stock AS minStock,p.net_weight AS netWeight,
         p.entry_date AS entryDate,p.expiration_date AS expirationDate,p.active
         FROM products p JOIN categories c ON c.id=p.category_id WHERE p.id=?${lock}`, [id]);
@@ -228,20 +228,30 @@ function createMySqlRepository(pool) {
 
   return {
     driver: "mariadb",
-    async init() { await query("SELECT 1"); },
+    async init() {
+      await query("SELECT 1");
+      let codeColumn = await query("SELECT IS_NULLABLE AS isNullable FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='categories' AND column_name='code'");
+      if (!codeColumn.length) {
+        await pool.query("ALTER TABLE categories ADD COLUMN code VARCHAR(60) NULL AFTER id");
+        codeColumn = await query("SELECT IS_NULLABLE AS isNullable FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='categories' AND column_name='code'");
+      }
+      await query("UPDATE categories SET code=UPPER(id) WHERE code IS NULL OR code=''");
+      if (codeColumn[0]?.isNullable === "YES") await pool.query("ALTER TABLE categories MODIFY code VARCHAR(60) NOT NULL");
+      const codeIndex = await query("SELECT index_name FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='categories' AND index_name='uq_categories_code'");
+      if (!codeIndex.length) await pool.query("ALTER TABLE categories ADD CONSTRAINT uq_categories_code UNIQUE (code)");
+    },
     list,
     get,
     add,
     update,
     remove,
-    async addCategory(name) {
-      const existing = await query("SELECT id FROM categories WHERE name=?", [name]);
-      if (!existing[0]) await query("INSERT INTO categories (id,name) VALUES (?,?)", [makeId("categories"),name]);
-      return name;
+    async addCategory(code, name) {
+      await query("INSERT INTO categories (id,code,name) VALUES (?,?,?)", [makeId("categories"),code,name]);
+      return { code, name };
     },
-    async updateCategory(oldName,newName) {
-      const result = await query("UPDATE categories SET name=? WHERE name=?", [newName,oldName]);
-      return result.affectedRows ? newName : null;
+    async updateCategory(oldName,code,newName) {
+      const result = await query("UPDATE categories SET code=?,name=? WHERE name=?", [code,newName,oldName]);
+      return result.affectedRows ? { code, name: newName } : null;
     },
     async removeCategory(name) {
       const linked = await query(`SELECT p.id FROM products p JOIN categories c ON c.id=p.category_id

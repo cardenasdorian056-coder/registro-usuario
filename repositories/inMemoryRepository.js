@@ -9,7 +9,13 @@ function createRepository(seed = true) {
     users: [],
     customers: [],
     products: [],
-    categories: ["Medicamentos", "Vitaminas", "Cuidado personal", "Optica", "Primeros auxilios"],
+    categories: [
+      { id: "cat-001", code: "CAT-001", name: "Medicamentos" },
+      { id: "cat-002", code: "CAT-002", name: "Vitaminas" },
+      { id: "cat-003", code: "CAT-003", name: "Cuidado personal" },
+      { id: "cat-004", code: "CAT-004", name: "Optica" },
+      { id: "cat-005", code: "CAT-005", name: "Primeros auxilios" }
+    ],
     suppliers: [],
     purchases: [],
     sales: [],
@@ -35,8 +41,8 @@ function createRepository(seed = true) {
         { id: "cus-1", name: "Cliente demostracion", document: "1000000000", email: "cliente@donmarcos.demo", phone: "3000000000", cedula: "1000000000", active: true }
       ];
       state.products = [
-        { id: "prd-1", code: "MED-001", name: "Acetaminofen demostrativo", description: "Producto de prueba", category: "Medicamentos", supplierId: "sup-1", purchasePrice: 3000, salePrice: 5000, quantity: 25, minStock: 5, netWeight: "500 mg", entryDate: "2026-11-01", expirationDate: "2027-06-30", active: true },
-        { id: "prd-2", code: "OPT-001", name: "Gafas demostrativas", description: "Producto de prueba para optica", category: "Optica", supplierId: "sup-1", purchasePrice: 40000, salePrice: 65000, quantity: 3, minStock: 4, netWeight: "1 unidad", entryDate: "2026-11-01", expirationDate: "", active: true }
+        { id: "prd-1", code: "MED-001", name: "Acetaminofen demostrativo", description: "Producto de prueba", category: "Medicamentos", categoryCode: "CAT-001", supplierId: "sup-1", purchasePrice: 3000, salePrice: 5000, quantity: 25, minStock: 5, netWeight: "500 mg", entryDate: "2026-11-01", expirationDate: "2027-06-30", active: true },
+        { id: "prd-2", code: "OPT-001", name: "Gafas demostrativas", description: "Producto de prueba para optica", category: "Optica", categoryCode: "CAT-004", supplierId: "sup-1", purchasePrice: 40000, salePrice: 65000, quantity: 3, minStock: 4, netWeight: "1 unidad", entryDate: "2026-11-01", expirationDate: "", active: true }
       ];
       state.appointments = [
         { id: "apt-1", customerId: "cus-1", customerName: "Cliente demostracion", professional: "Optometra demostrativo", date: new Date().toISOString().slice(0, 10), time: "09:00", status: "Pendiente", notes: "Cita de prueba" }
@@ -81,21 +87,24 @@ function createRepository(seed = true) {
       Object.assign(row, changes);
       return clone(row);
     },
-    addCategory(name) {
-      if (!state.categories.includes(name)) state.categories.push(name);
-      return name;
+    addCategory(code, name) {
+      if (!state.categories.some(category => category.code.toLowerCase() === code.toLowerCase() || category.name.toLowerCase() === name.toLowerCase())) {
+        state.categories.push({ id: nextId("cat"), code, name });
+      }
+      return state.categories.find(category => category.code.toLowerCase() === code.toLowerCase() || category.name.toLowerCase() === name.toLowerCase());
     },
-    updateCategory(oldName, newName) {
-      const index = state.categories.indexOf(oldName);
+    updateCategory(oldName, code, newName) {
+      const index = state.categories.findIndex(category => category.name === oldName);
       if (index < 0) return null;
-      state.categories[index] = newName;
+      state.categories[index].code = code;
+      state.categories[index].name = newName;
       state.products.forEach(product => {
-        if (product.category === oldName) product.category = newName;
+        if (product.category === oldName) { product.category = newName; product.categoryCode = code; }
       });
-      return newName;
+      return { code, name: newName };
     },
     removeCategory(name) {
-      const index = state.categories.indexOf(name);
+      const index = state.categories.findIndex(category => category.name === name);
       if (index < 0) return false;
       if (state.products.some(product => product.category === name)) return false;
       state.categories.splice(index, 1);

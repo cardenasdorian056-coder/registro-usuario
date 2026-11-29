@@ -55,7 +55,7 @@ function requestEditPassword(action) {
 }
 async function deleteRecord(path, id, label, refresh) {
   const password = await requestEditPassword(`eliminar ${label}`);
-  if (!password || !confirm(`¿Seguro que deseas eliminar ${label}?`)) return;
+  if (!password) return;
   try {
     await api(`${path}/${encodeURIComponent(id)}`, { method: "DELETE", editPassword: password });
     toast(`${label} eliminado`);
@@ -127,13 +127,17 @@ async function route(name) {
   $("#pageTitle").textContent = labels[name] || "Panel";
   $(".sidebar").classList.remove("open");
   const renderers = { dashboard:renderDashboard, users:renderUsers, customers:renderCustomers, categories:renderCategories, products:renderProducts, suppliers:renderSuppliers, purchases:renderPurchases, sales:renderSales, movements:renderMovements, appointments:renderAppointments, reports:renderReports, profile:renderProfile };
+  content.classList.remove("module-enter");
   await (renderers[name] || renderDashboard)();
+  void content.offsetWidth;
+  content.classList.add("module-enter");
 }
 
 function table(headers, rows) { return `<div class="table-wrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows || ""}</tbody></table></div>`; }
 function salesChart(salesByDay) {
   if (!salesByDay.length) return '<div class="empty">Aún no hay ventas registradas para graficar.</div>';
-  const width = 720, height = 250, left = 58, right = 18, top = 18, bottom = 40;
+  const height = 250, left = 58, right = 18, top = 18, bottom = 40;
+  const width = Math.max(720, left + right + Math.max(salesByDay.length - 1, 1) * 50);
   const max = Math.max(...salesByDay.map(sale => sale.revenue), 1);
   const points = salesByDay.map((sale, index) => {
     const x = left + index * ((width - left - right) / Math.max(salesByDay.length - 1, 1));
@@ -143,7 +147,7 @@ function salesChart(salesByDay) {
   const polyline = points.map(point => `${point.x},${point.y}`).join(" ");
   const labels = points.map(point => `<text x="${point.x}" y="${height - 12}" text-anchor="middle">${escapeHtml(point.sale.date.slice(5))}</text>`).join("");
   const dots = points.map(point => `<circle cx="${point.x}" cy="${point.y}" r="5"><title>${escapeHtml(point.sale.date)}: $${Number(point.sale.revenue).toLocaleString("es-CO")}</title></circle>`).join("");
-  return `<svg class="sales-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Ventas por fecha"><line x1="${left}" y1="${top}" x2="${left}" y2="${height-bottom}"></line><line x1="${left}" y1="${height-bottom}" x2="${width-right}" y2="${height-bottom}"></line><polyline points="${polyline}"></polyline>${dots}${labels}<text x="8" y="${top+5}">$${Math.round(max).toLocaleString("es-CO")}</text><text x="8" y="${height-bottom}">$0</text></svg>`;
+  return `<div class="chart-scroll"><svg class="sales-chart" style="width:${width}px;height:${height}px;max-width:none" viewBox="0 0 ${width} ${height}" role="img" aria-label="Ventas diarias"><line x1="${left}" y1="${top}" x2="${left}" y2="${height-bottom}"></line><line x1="${left}" y1="${height-bottom}" x2="${width-right}" y2="${height-bottom}"></line><polyline points="${polyline}"></polyline>${dots}${labels}<text x="8" y="${top+5}">$${Math.round(max).toLocaleString("es-CO")}</text><text x="8" y="${height-bottom}">$0</text></svg></div>`;
 }
 async function renderDashboard() {
   content.innerHTML = `<div class="stats">Cargando...</div>`;
@@ -160,7 +164,7 @@ async function renderDashboard() {
     content.innerHTML = `<div class="dashboard-heading"><h2>Panel de control</h2><div><button id="refreshDashboard" class="secondary">Actualizar</button><button id="dashboardLogoutBtn" class="danger">Cerrar sesión</button></div></div>
       <div class="stats">${metrics.map(([label,value])=>`<article class="stat"><span>${label}</span><strong>${value}</strong></article>`).join("")}</div>
       <section class="analytics-grid">
-        <article class="panel chart-panel"><div class="panel-head"><h3>Ventas por fecha</h3></div>${salesChart(analytics.salesByDay)}</article>
+        <article class="panel chart-panel"><div class="panel-head"><h3>Ventas por dia</h3></div>${salesChart(analytics.salesByDay)}</article>
         <article class="panel"><h3>Producto más vendido</h3><strong class="metric-value">${analytics.topProduct?escapeHtml(analytics.topProduct.name):"Sin datos"}</strong><p>${analytics.topProduct?`${analytics.topProduct.units} unidades vendidas`:"Aún no hay ventas registradas"}</p></article>
         <article class="panel"><h3>Producto menos vendido</h3><strong class="metric-value">${analytics.leastSoldProduct?escapeHtml(analytics.leastSoldProduct.name):"Sin datos"}</strong><p>${analytics.leastSoldProduct?`${analytics.leastSoldProduct.units} unidades vendidas`:"Aún no hay ventas registradas"}</p></article>
         ${adminMetrics}
@@ -174,7 +178,22 @@ async function renderUsers() {
   content.innerHTML = `<div class="panel"><div class="panel-head"><h2>Usuarios</h2><button class="primary" style="width:auto" id="newUser">Nuevo usuario</button></div></div>`;
   const users = await api("/api/users");
   const panel = $(".panel");
-  panel.insertAdjacentHTML("beforeend", table(["Foto","Nombre","Cedula","Correo","Rol","Estado","Accion"], users.map(u=>`<tr><td>${u.photo?`<img class="avatar" src="${escapeHtml(u.photo)}" alt="Foto de ${escapeHtml(u.name)}">`:"—"}</td><td>${escapeHtml(u.name)}</td><td>${escapeHtml(u.cedula||"")}</td><td>${escapeHtml(u.email)}</td><td>${escapeHtml(u.role)}</td><td><span class="badge ${u.active?"success":"danger"}">${u.active?"Activo":"Inactivo"}</span></td><td><button class="icon-btn edit-user" data-id="${escapeHtml(u.id)}" aria-label="Editar ${escapeHtml(u.name)}" title="Editar">✎</button> <button class="icon-btn danger delete-user" data-id="${escapeHtml(u.id)}" aria-label="Eliminar ${escapeHtml(u.name)}" title="Eliminar">🗑</button></td></tr>`).join("")));
+  panel.insertAdjacentHTML("beforeend", table(["Foto","Nombre","Cedula","Correo","Rol","Estado","Accion"], users.filter(u=>u.active).map(u=>`<tr class="user-row" data-id="${escapeHtml(u.id)}" title="Selecciona para ver los datos del usuario"><td>${u.photo?`<img class="avatar" src="${escapeHtml(u.photo)}" alt="Foto de ${escapeHtml(u.name)}">`:"—"}</td><td>${escapeHtml(u.name)}</td><td>${escapeHtml(u.cedula||"")}</td><td>${escapeHtml(u.email)}</td><td>${escapeHtml(u.role)}</td><td><span class="badge ${u.active?"success":"danger"}">${u.active?"Activo":"Inactivo"}</span></td><td><button type="button" class="secondary view-user" data-id="${escapeHtml(u.id)}" aria-label="Ver datos de ${escapeHtml(u.name)}">Ver</button> <button class="icon-btn edit-user" data-id="${escapeHtml(u.id)}" aria-label="Editar ${escapeHtml(u.name)}" title="Editar">✎</button> <button class="icon-btn danger delete-user" data-id="${escapeHtml(u.id)}" aria-label="Eliminar ${escapeHtml(u.name)}" title="Eliminar">🗑</button></td></tr>`).join("")));
+  const showUserDetails = user => {
+    const photo = user.photo
+      ? `<img class="user-detail-photo" src="${escapeHtml(user.photo)}" alt="Foto de perfil de ${escapeHtml(user.name)}">`
+      : '<div class="user-detail-placeholder" aria-label="Sin foto de perfil">Sin foto</div>';
+    openModal("Perfil del usuario",`<section class="user-detail-layout">${photo}<div class="user-detail-info"><p><strong>Nombre:</strong> ${escapeHtml(user.name||"-")}</p><p><strong>Cedula:</strong> ${escapeHtml(user.cedula||"No registrada")}</p><p><strong>Correo:</strong> ${escapeHtml(user.email||"No registrado")}</p><p><strong>Telefono:</strong> ${escapeHtml(user.phone||"No registrado")}</p><p><strong>Rol:</strong> ${escapeHtml(user.role||"-")}</p><p><strong>Estado:</strong> ${user.active?"Activo":"Inactivo"}</p><p><strong>ID:</strong> ${escapeHtml(user.id||"-")}</p></div></section>`);
+  };
+  panel.querySelectorAll(".user-row").forEach(row=>row.addEventListener("click",event=>{
+    if(event.target.closest("button"))return;
+    const user=users.find(item=>item.id===row.dataset.id);
+    if(user)showUserDetails(user);
+  }));
+  panel.querySelectorAll(".view-user").forEach(button=>button.addEventListener("click",()=>{
+    const user=users.find(item=>item.id===button.dataset.id);
+    if(user)showUserDetails(user);
+  }));
   const userForm = (user = {}) => `<form id="userForm" class="form-grid">
     <label>Nombre<input name="name" required value="${escapeHtml(user.name || "")}"></label>
     <label>Numero de cedula<input name="cedula" required inputmode="numeric" value="${escapeHtml(user.cedula || "")}"></label>
@@ -256,70 +275,155 @@ async function renderSuppliers(){await simpleCollection("/api/suppliers","Provee
 async function simpleCollection(path,title,type) {
   const rows=await api(path);
   const canManage=currentUser.role==="Administrador"||(path==="/api/customers"&&currentUser.role==="Empleado");
-  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>${title}</h2>${canManage?'<button class="primary" style="width:auto" id="newSimple">Nuevo</button>':""}</div>${table(["Nombre","Correo","Telefono","Estado",...(canManage?["Accion"]:[])],rows.map(r=>`<tr><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.email||"-")}</td><td>${escapeHtml(r.phone||"-")}</td><td>${r.active?"Activo":"Inactivo"}${canManage?`</td><td><button class="icon-btn edit-simple" data-id="${escapeHtml(r.id)}" aria-label="Editar ${escapeHtml(r.name)}" title="Editar">✎</button> <button class="icon-btn danger delete-simple" data-id="${escapeHtml(r.id)}" aria-label="Eliminar ${escapeHtml(r.name)}" title="Eliminar">🗑</button>`:""}</td></tr>`).join(""))}</div>`;
+  const isSupplier=path==="/api/suppliers", visibleRows=rows.filter(row=>row.active);
+  const columns=isSupplier?["Nombre","NIT","Laboratorio","Direccion","Correo","Telefono","Estado",...(canManage?["Accion"]:[])]:["Nombre","Correo","Telefono","Estado",...(canManage?["Accion"]:[])];
+  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>${title}</h2>${canManage?'<button class="primary" style="width:auto" id="newSimple">Nuevo</button>':""}</div>${table(columns,visibleRows.map(r=>`<tr><td>${escapeHtml(r.name)}</td>${isSupplier?`<td>${escapeHtml(r.nit||"-")}</td><td>${escapeHtml(r.laboratory||"-")}</td><td>${escapeHtml(r.address||"-")}</td>`:""}<td>${escapeHtml(r.email||"-")}</td><td>${escapeHtml(r.phone||"-")}</td><td>${r.active?"Activo":"Inactivo"}${canManage?`</td><td><button class="icon-btn edit-simple" data-id="${escapeHtml(r.id)}" aria-label="Editar ${escapeHtml(r.name)}" title="Editar">Editar</button> <button class="icon-btn danger delete-simple" data-id="${escapeHtml(r.id)}" aria-label="Eliminar ${escapeHtml(r.name)}" title="Eliminar">Eliminar</button>`:""}</td></tr>`).join("")||`<tr><td colspan="${columns.length}" class="empty">No hay registros activos</td></tr>`)}</div>`;
   const showForm = (row, editPassword) => {
-    openModal(`${row?"Editar":"Nuevo"} ${type}`,`<form id="simpleForm" class="form-grid"><label>Nombre<input name="name" required value="${escapeHtml(row?.name||"")}"></label><label>Correo<input name="email" type="email" value="${escapeHtml(row?.email||"")}"></label><label>Telefono<input name="phone" value="${escapeHtml(row?.phone||"")}"></label><label>Estado<select name="active"><option value="true" ${row?.active!==false?"selected":""}>Activo</option><option value="false" ${row?.active===false?"selected":""}>Inactivo</option></select></label><button class="primary full">${row?"Guardar cambios":"Crear"}</button></form>`);
+    openModal(`${row?"Editar":"Nuevo"} ${type}`,`<form id="simpleForm" class="form-grid"><label>Nombre<input name="name" required value="${escapeHtml(row?.name||"")}"></label>${isSupplier?`<label>NIT<input name="nit" required value="${escapeHtml(row?.nit||"")}"></label><label>Laboratorio<input name="laboratory" value="${escapeHtml(row?.laboratory||"")}"></label><label class="full">Direccion<input name="address" value="${escapeHtml(row?.address||"")}"></label>`:""}<label>Correo<input name="email" type="email" value="${escapeHtml(row?.email||"")}"></label><label>Telefono<input name="phone" value="${escapeHtml(row?.phone||"")}"></label><label>Estado<select name="active"><option value="true" ${row?.active!==false?"selected":""}>Activo</option><option value="false" ${row?.active===false?"selected":""}>Inactivo</option></select></label><button class="primary full">${row?"Guardar cambios":"Crear"}</button></form>`);
     $("#modalBody").addEventListener("submit",async e=>{if(e.target.id!=="simpleForm")return;e.preventDefault();try{const data=Object.fromEntries(new FormData(e.target));data.active=data.active==="true";await api(row?`${path}/${encodeURIComponent(row.id)}`:path,{method:row?"PUT":"POST",body:JSON.stringify(data),editPassword});closeModal();toast(row?`${title} actualizado`:`${title} creado`);await simpleCollection(path,title,type)}catch(error){toast(error.message,true)}});
   };
   if(canManage){
     $("#newSimple").addEventListener("click",()=>showForm());
-    content.querySelectorAll(".edit-simple").forEach(button=>button.addEventListener("click",async()=>{
-      const row=rows.find(item=>item.id===button.dataset.id);
-      const password=await requestEditPassword(`editar ${row.name}`);
-      if(password)showForm(row,password);
-    }));
+    content.querySelectorAll(".edit-simple").forEach(button=>button.addEventListener("click",async()=>{const row=rows.find(item=>item.id===button.dataset.id);const password=await requestEditPassword(`editar ${row.name}`);if(password)showForm(row,password)}));
     content.querySelectorAll(".delete-simple").forEach(button=>button.addEventListener("click",()=>deleteRecord(path,button.dataset.id,`este registro de ${type}`,()=>simpleCollection(path,title,type))));
   }
 }
-
 async function renderCategories(){
-  const categories=await api("/api/categories");
-  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>Categorias</h2>${currentUser.role==="Administrador"?'<button class="primary" style="width:auto" id="newCategory">Nueva categoria</button>':""}</div>${table(["Nombre"],categories.map(name=>`<tr><td>${escapeHtml(name)}</td></tr>`).join("")||'<tr><td class="empty">Sin categorias</td></tr>')}</div>`;
-  if(currentUser.role==="Administrador"){
-    $("#newCategory").addEventListener("click",()=>openModal("Nueva categoria",'<form id="categoryForm" class="form-grid"><label class="full">Nombre<input name="name" required></label><button class="primary full">Crear categoria</button></form>'));
-  }
-  $("#modalBody").addEventListener("submit",async event=>{
-    if(event.target.id!=="categoryForm")return;
-    event.preventDefault();
-    try{await api("/api/categories",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});closeModal();toast("Categoria creada");await renderCategories();}
-    catch(error){toast(error.message,true);}
-  });
+  const categories=await api("/api/categories"),isAdmin=currentUser.role==="Administrador";
+  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>Categorias</h2>${isAdmin?'<button class="primary" style="width:auto" id="newCategory">Nueva categoria</button>':""}</div>${table(["Codigo","Nombre",...(isAdmin?["Accion"]:[])],categories.map(category=>`<tr><td>${escapeHtml(category.code)}</td><td>${escapeHtml(category.name)}</td>${isAdmin?`<td><button class="icon-btn edit-category" data-name="${escapeHtml(category.name)}">Editar</button> <button class="icon-btn danger delete-category" data-name="${escapeHtml(category.name)}">Eliminar</button></td>`:""}</tr>`).join("")||`<tr><td colspan="${isAdmin?3:2}" class="empty">Sin categorias</td></tr>`)}</div>`;
+  if(!isAdmin)return;
+  const categoryForm=(category=null)=>`<form id="categoryForm" class="form-grid"><label>Codigo de categoria<input name="code" required value="${escapeHtml(category?.code||"")}"></label><label>Nombre<input name="name" required value="${escapeHtml(category?.name||"")}"></label><button class="primary full">${category?"Guardar cambios":"Crear categoria"}</button></form>`;
+  $("#newCategory").addEventListener("click",()=>{openModal("Nueva categoria",categoryForm());const form=$("#modalBody").querySelector("#categoryForm");form.addEventListener("submit",async event=>{event.preventDefault();try{await api("/api/categories",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(form)))});closeModal();toast("Categoria creada");await renderCategories()}catch(error){toast(error.message,true)}})});
+  content.querySelectorAll(".edit-category").forEach(button=>button.addEventListener("click",async()=>{const category=categories.find(item=>item.name===button.dataset.name),password=await requestEditPassword(`editar la categoria ${category.name}`);if(!password)return;openModal("Editar categoria",categoryForm(category));const form=$("#modalBody").querySelector("#categoryForm");form.addEventListener("submit",async event=>{event.preventDefault();try{await api(`/api/categories/${encodeURIComponent(category.name)}`,{method:"PUT",body:JSON.stringify(Object.fromEntries(new FormData(form))),editPassword:password});closeModal();toast("Categoria actualizada");await renderCategories()}catch(error){toast(error.message,true)}})}));
+  content.querySelectorAll(".delete-category").forEach(button=>button.addEventListener("click",()=>deleteRecord("/api/categories",button.dataset.name,`la categoria ${button.dataset.name}`,renderCategories)));
 }
 async function renderProducts(){
   const [products,categories,suppliers]=await Promise.all([api("/api/products"),api("/api/categories"),api("/api/suppliers").catch(()=>[])]);
   const canManage=currentUser.role==="Administrador";
-  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>Productos</h2><div class="toolbar"><input id="productSearch" placeholder="Buscar"><select id="categoryFilter"><option value="">Todas las categorias</option>${categories.map(c=>`<option>${c}</option>`).join("")}</select></div>${canManage?'<button class="primary" style="width:auto" id="newProduct">Nuevo producto</button>':""}</div><div id="productTable"></div></div>`;
-  const draw=()=>{const search=$("#productSearch").value.toLowerCase(),category=$("#categoryFilter").value;const filtered=products.filter(p=>(!search||JSON.stringify(p).toLowerCase().includes(search))&&(!category||p.category===category));$("#productTable").innerHTML=table(["Codigo","Nombre","Categoria","Precio venta","Existencia","Estado",...(canManage?["Accion"]:[])],filtered.map(p=>`<tr><td>${escapeHtml(p.code)}</td><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.category)}</td><td>$${Number(p.salePrice).toLocaleString("es-CO")}</td><td>${p.quantity}${p.quantity<=p.minStock?' <span class="badge danger">Bajo</span>':''}</td><td>${p.active?"Activo":"Inactivo"}${canManage?`</td><td><button class="icon-btn edit-product" data-id="${escapeHtml(p.id)}" aria-label="Editar ${escapeHtml(p.name)}" title="Editar">✎</button> <button class="icon-btn danger delete-product" data-id="${escapeHtml(p.id)}" aria-label="Eliminar ${escapeHtml(p.name)}" title="Eliminar">🗑</button>`:""}</td></tr>`).join("")||`<tr><td colspan="${canManage?7:6}" class="empty">No hay resultados</td></tr>`);if(canManage){
+  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>Productos</h2><div class="toolbar"><input id="productSearch" placeholder="Buscar"><select id="categoryFilter"><option value="">Todas las categorias</option>${categories.map(c=>`<option>${escapeHtml(c.name)}</option>`).join("")}</select></div>${canManage?'<button class="primary" style="width:auto" id="newProduct">Nuevo producto</button>':""}</div><div id="productTable"></div></div>`;
+  const draw=()=>{const search=$("#productSearch").value.toLowerCase(),category=$("#categoryFilter").value;const filtered=products.filter(p=>p.active&&(!search||JSON.stringify(p).toLowerCase().includes(search))&&(!category||p.category===category));$("#productTable").innerHTML=table(["Codigo","Nombre","Categoria","Precio venta","Existencia","Estado",...(canManage?["Accion"]:[])],filtered.map(p=>`<tr><td>${escapeHtml(p.code)}</td><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.category)}</td><td>$${Number(p.salePrice).toLocaleString("es-CO")}</td><td>${p.quantity}${p.quantity<=p.minStock?' <span class="badge danger">Bajo</span>':''}</td><td>${p.active?"Activo":"Inactivo"}${canManage?`</td><td><button class="icon-btn edit-product" data-id="${escapeHtml(p.id)}" aria-label="Editar ${escapeHtml(p.name)}" title="Editar">✎</button> <button class="icon-btn danger delete-product" data-id="${escapeHtml(p.id)}" aria-label="Eliminar ${escapeHtml(p.name)}" title="Eliminar">🗑</button>`:""}</td></tr>`).join("")||`<tr><td colspan="${canManage?7:6}" class="empty">No hay resultados</td></tr>`);if(canManage){
     $("#productTable").querySelectorAll(".edit-product").forEach(button=>button.addEventListener("click",async()=>{const product=products.find(item=>item.id===button.dataset.id);const password=await requestEditPassword(`editar ${product.name}`);if(password)showProductForm(product,password)}));
     $("#productTable").querySelectorAll(".delete-product").forEach(button=>button.addEventListener("click",()=>deleteRecord("/api/products",button.dataset.id,"este producto",renderProducts)));
   }};draw();
   $("#productSearch").addEventListener("input",draw);$("#categoryFilter").addEventListener("change",draw);
-  const showProductForm=(product,editPassword)=>{openModal(product?"Editar producto":"Nuevo producto",`<form id="productForm" class="form-grid"><label>Codigo<input name="code" required value="${escapeHtml(product?.code||"")}"></label><label>Nombre<input name="name" required value="${escapeHtml(product?.name||"")}"></label><label>Descripcion<textarea name="description">${escapeHtml(product?.description||"")}</textarea></label><label>Categoria<select name="category">${categories.map(c=>`<option ${product?.category===c?"selected":""}>${c}</option>`).join("")}</select></label><label>Proveedor<select name="supplierId"><option value="">Sin proveedor</option>${suppliers.map(s=>`<option value="${s.id}" ${product?.supplierId===s.id?"selected":""}>${escapeHtml(s.name)}</option>`).join("")}</select></label><label>Peso neto<input name="netWeight" value="${escapeHtml(product?.netWeight||"")}"></label><label>Precio compra<input name="purchasePrice" type="number" min="0" required value="${product?.purchasePrice??""}"></label><label>Precio venta<input name="salePrice" type="number" min="0" required value="${product?.salePrice??""}"></label><label>Cantidad<input name="quantity" type="number" min="0" required value="${product?.quantity??""}"></label><label>Stock minimo<input name="minStock" type="number" min="0" required value="${product?.minStock??""}"></label><label>Estado<select name="active"><option value="true" ${product?.active!==false?"selected":""}>Activo</option><option value="false" ${product?.active===false?"selected":""}>Inactivo</option></select></label><label>Fecha ingreso<input name="entryDate" type="date" value="${escapeHtml(product?.entryDate||"")}"></label><label class="full">Vencimiento<input name="expirationDate" type="date" value="${escapeHtml(product?.expirationDate||"")}"></label><button class="primary full">${product?"Guardar cambios":"Crear"}</button></form>`);
-    $("#modalBody").addEventListener("submit",async e=>{if(e.target.id!=="productForm")return;e.preventDefault();try{const data=Object.fromEntries(new FormData(e.target));data.active=data.active==="true";for(const key of ["purchasePrice","salePrice","quantity","minStock"])data[key]=Number(data[key]);await api(product?`/api/products/${encodeURIComponent(product.id)}`:"/api/products",{method:product?"PUT":"POST",body:JSON.stringify(data),editPassword});closeModal();toast(product?"Producto actualizado":"Producto creado");await renderProducts()}catch(error){toast(error.message,true)}});
+  const showProductForm=(product,editPassword)=>{openModal(product?"Editar producto":"Nuevo producto",`<form id="productForm" class="form-grid"><label class="full">Codigo de producto<input name="code" required autocomplete="off" value="${escapeHtml(product?.code||"")}"></label><label>Nombre<input name="name" required value="${escapeHtml(product?.name||"")}"></label><label>Descripcion<textarea name="description">${escapeHtml(product?.description||"")}</textarea></label><label>Categoria<select name="category">${categories.map(c=>`<option ${product?.category===c.name?"selected":""}>${escapeHtml(c.name)}</option>`).join("")}</select></label><label>Codigo de categoria<input name="categoryCode" readonly value="${escapeHtml(product?.categoryCode||"")}"></label><label>Proveedor<select name="supplierId"><option value="">Sin proveedor</option>${suppliers.map(s=>`<option value="${s.id}" ${product?.supplierId===s.id?"selected":""}>${escapeHtml(s.name)}</option>`).join("")}</select></label><label>Peso neto<input name="netWeight" value="${escapeHtml(product?.netWeight||"")}"></label><label>Precio compra<input name="purchasePrice" type="number" min="0" required value="${product?.purchasePrice??""}"></label><label>Precio venta<input name="salePrice" type="number" min="0" required value="${product?.salePrice??""}"></label><label>Cantidad<input name="quantity" type="number" min="0" required value="${product?.quantity??""}"></label><label>Stock minimo<input name="minStock" type="number" min="0" required value="${product?.minStock??""}"></label><label>Estado<select name="active"><option value="true" ${product?.active!==false?"selected":""}>Activo</option><option value="false" ${product?.active===false?"selected":""}>Inactivo</option></select></label><label>Fecha ingreso<input name="entryDate" type="date" value="${escapeHtml(product?.entryDate||"")}"></label><label class="full">Vencimiento<input name="expirationDate" type="date" value="${escapeHtml(product?.expirationDate||"")}"></label><button class="primary full" type="submit">${product?"Guardar cambios":"Crear"}</button></form>`);
+    const form=$("#modalBody").querySelector("#productForm"), notice=document.createElement("div");notice.className="full muted";notice.setAttribute("aria-live","polite");form.querySelector("button[type=submit]").before(notice);let matchedProduct=null;
+    const fillExisting=found=>{matchedProduct=found||null;if(!found){for(const key of ["name","description","netWeight","purchasePrice","salePrice","minStock","entryDate","expirationDate","categoryCode"])form.elements[key].value="";form.elements.category.selectedIndex=0;form.elements.supplierId.value="";form.elements.active.value="true";notice.textContent="";form.querySelector("button[type=submit]").textContent="Crear";return}for(const [key,value] of Object.entries({name:found.name,description:found.description||"",category:found.category,categoryCode:found.categoryCode||"",supplierId:found.supplierId||"",netWeight:found.netWeight||"",purchasePrice:found.purchasePrice,salePrice:found.salePrice,minStock:found.minStock,active:String(found.active),entryDate:found.entryDate||"",expirationDate:found.expirationDate||""}))if(form.elements[key])form.elements[key].value=value;notice.textContent=`Producto existente: ${found.name} (${found.category}). Ingresa la cantidad que se agregara a las existencias actuales (${found.quantity}).`;form.querySelector("button[type=submit]").textContent="Agregar existencias"};
+    const fillCategoryCode=()=>{const selected=categories.find(item=>item.name===form.elements.category.value);form.elements.categoryCode.value=selected?.code||""};
+    form.elements.category.addEventListener("change",fillCategoryCode);fillCategoryCode();
+    if(!product){let lookupTimer,lookupSequence=0;form.elements.code.addEventListener("input",()=>{const value=form.elements.code.value.trim().toLocaleUpperCase("es-CO"),sequence=++lookupSequence;clearTimeout(lookupTimer);const local=products.find(item=>String(item.code||"").trim().toLocaleUpperCase("es-CO")==value);if(local)fillExisting(local);else fillExisting(null);if(!value)return;notice.textContent=local?"Verificando codigo en la base de datos...":"Buscando codigo de producto...";lookupTimer=setTimeout(async()=>{try{const latest=await api("/api/products");if(sequence!==lookupSequence)return;products.splice(0,products.length,...latest);const found=latest.find(item=>String(item.code||"").trim().toLocaleUpperCase("es-CO")==value);fillExisting(found);if(!found)notice.textContent="Codigo disponible para un producto nuevo."}catch(error){if(sequence===lookupSequence)notice.textContent="No fue posible consultar el catalogo.";toast(error.message,true)}},250)});}
+    form.addEventListener("submit",async e=>{e.preventDefault();try{if(matchedProduct){await api(`/api/products/${encodeURIComponent(matchedProduct.id)}/restock`,{method:"POST",body:JSON.stringify({quantity:Number(form.elements.quantity.value)})});closeModal();toast("Existencias agregadas")}else{const data=Object.fromEntries(new FormData(e.target));data.active=data.active==="true";for(const key of ["purchasePrice","salePrice","quantity","minStock"])data[key]=Number(data[key]);await api(product?`/api/products/${encodeURIComponent(product.id)}`:"/api/products",{method:product?"PUT":"POST",body:JSON.stringify(data),editPassword});closeModal();toast(product?"Producto actualizado":"Producto creado")}await renderProducts()}catch(error){toast(error.message,true)}});
   };
   if(canManage) $("#newProduct").addEventListener("click",()=>showProductForm(null));
 }
 
-function cartFields(products, purchase=false) {
-  const available=products.filter(product=>product.active);
-  const categories=[...new Set(available.map(product=>product.category))];
-  return `<div class="full"><div class="toolbar"><input class="cart-search" placeholder="Buscar producto por nombre o codigo" list="productOptions"><datalist id="productOptions">${available.map(product=>`<option value="${escapeHtml(product.name)}" label="${escapeHtml(product.code)}"></option>`).join("")}</datalist><input class="cart-scan" placeholder="Escanear codigo de barras" autocomplete="off"><select class="cart-category" aria-label="Filtrar por categoria"><option value="">Todas las categorias</option>${categories.map(category=>`<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("")}</select><button type="button" class="secondary cart-add">Agregar producto</button></div><div class="cart-selection muted" aria-live="polite">Escanea el codigo guardado en el producto, busca por nombre o filtra por categoria.</div></div><label>Cantidad<input class="cart-quantity" type="number" min="1" value="1" required></label><div class="full"><button type="button" class="secondary cart-add">+ Anadir otro producto</button><div class="table-wrap cart-table-wrap" style="margin-top:12px"><table><thead><tr><th>Producto</th><th>Categoria</th><th>Cantidad</th><th>Precio unitario</th><th>Subtotal</th><th></th></tr></thead><tbody class="cart-rows"><tr><td colspan="6" class="empty">Aun no hay productos agregados</td></tr></tbody></table></div></div>`;
+function cartFields(products, purchase=false, categories=[]) {
+  const newProductFields=purchase?`<div class="full purchase-new-product" hidden><div class="form-grid"><p class="full muted">No encontramos este codigo. Completa los datos para registrar el producto junto con la compra.</p><label class="full">Nombre del producto<input name="draftName"></label><label>Categoria<select name="draftCategory"><option value="">Selecciona una categoria</option>${categories.map(category=>`<option value="${escapeHtml(category.name)}">${escapeHtml(category.name)}</option>`).join("")}</select></label><label>Precio de compra<input name="draftPurchasePrice" type="number" min="0" step="0.01"></label><label>Precio de venta<input name="draftSalePrice" type="number" min="0" step="0.01"></label><label>Stock minimo<input name="draftMinStock" type="number" min="0" value="0"></label><label>Peso neto<input name="draftNetWeight"></label><label>Fecha de ingreso<input name="draftEntryDate" type="date"></label><label>Vencimiento<input name="draftExpirationDate" type="date"></label><label class="full">Descripcion<textarea name="draftDescription"></textarea></label></div></div>`:"";
+  return `<div class="full"><div class="toolbar"><input class="cart-code" placeholder="Codigo del producto" autocomplete="off"><button type="button" class="secondary cart-add">Agregar producto</button></div><div class="cart-selection muted" aria-live="polite">Escribe o escanea el codigo para buscar el producto.</div></div>${newProductFields}<label>Cantidad<input class="cart-quantity" type="number" min="1" value="1" required></label><div class="full"><button type="button" class="secondary cart-add">+ Anadir otro producto</button><div class="table-wrap cart-table-wrap" style="margin-top:12px"><table><thead><tr><th>Producto</th><th>Categoria</th><th>Cantidad</th><th>Precio unitario</th><th>Subtotal</th><th></th></tr></thead><tbody class="cart-rows"><tr><td colspan="6" class="empty">Aun no hay productos agregados</td></tr></tbody></table></div></div>`;
 }
 function bindCart(form, products, purchase=false) {
-  const cart=[]; const active=products.filter(product=>product.active);const category=form.querySelector(".cart-category");
-  const search=form.querySelector(".cart-search"), scanner=form.querySelector(".cart-scan"), quantity=form.querySelector(".cart-quantity"), rows=form.querySelector(".cart-rows"), selection=form.querySelector(".cart-selection");
-  const findProduct=(value,filterByCategory=true)=>active.find(product=>(product.name.toLowerCase()===value.trim().toLowerCase()||product.code.toLowerCase()===value.trim().toLowerCase()||String(product.barcode||"").toLowerCase()===value.trim().toLowerCase())&&(!filterByCategory||!category.value||product.category===category.value));
+  const cart=[];
+  const code=form.querySelector(".cart-code"), quantity=form.querySelector(".cart-quantity"), rows=form.querySelector(".cart-rows"), selection=form.querySelector(".cart-selection");
+  const newProductFields=purchase?form.querySelector(".purchase-new-product"):null;
+  const catalogPath=purchase?"/api/purchases/products":"/api/products";
+  const normalizeCode=value=>String(value??"").normalize("NFKC").trim().toLocaleUpperCase("es-CO");
+  const findProduct=(value,list=products)=>{const codeValue=normalizeCode(value);return codeValue?list.find(product=>normalizeCode(product.code)===codeValue||normalizeCode(product.barcode)===codeValue):null};
+  const resetDraft=()=>{if(!newProductFields)return;newProductFields.querySelectorAll("input,select,textarea").forEach(field=>{field.value=field.name==="draftMinStock"?"0":""})};
   const render=()=>{rows.innerHTML=cart.length?cart.map((item,index)=>`<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.category)}</td><td><input class="cart-line-qty" data-index="${index}" type="number" min="1" value="${item.quantity}" style="width:90px"></td><td>$${Number(purchase?item.purchasePrice:item.salePrice).toLocaleString("es-CO")}</td><td>$${(Number(purchase?item.purchasePrice:item.salePrice)*item.quantity).toLocaleString("es-CO")}</td><td><button type="button" class="icon-btn danger cart-remove" data-index="${index}" aria-label="Quitar producto">×</button></td></tr>`).join(""):`<tr><td colspan="6" class="empty">Aun no hay productos agregados</td></tr>`;
     rows.querySelectorAll(".cart-line-qty").forEach(input=>input.addEventListener("change",()=>{cart[Number(input.dataset.index)].quantity=Math.max(1,Number(input.value)||1);render()}));
     rows.querySelectorAll(".cart-remove").forEach(button=>button.addEventListener("click",()=>{cart.splice(Number(button.dataset.index),1);render()}));
   };
-  const add=(product)=>{if(!product){toast("Selecciona un producto valido",true);return}const amount=Math.max(1,Number(quantity.value)||1);const existing=cart.find(item=>item.id===product.id);if(existing)existing.quantity+=amount;else cart.push({...product,quantity:amount});category.value=product.category;selection.textContent=`${product.name} · Categoria: ${product.category}`;search.value="";scanner.value="";quantity.value="1";render()};
-  form.querySelectorAll(".cart-add").forEach(button=>button.addEventListener("click",()=>add(findProduct(search.value))));
-  scanner.addEventListener("keydown",event=>{if(event.key!=="Enter")return;event.preventDefault();const product=findProduct(scanner.value,false);if(product)add(product);else toast("No encontramos ese codigo de barras",true)});
-  scanner.addEventListener("change",()=>{const product=findProduct(scanner.value,false);if(product){search.value=product.name;category.value=product.category;selection.textContent=`${product.name} · Categoria: ${product.category}`}});
-  search.addEventListener("change",()=>{const product=findProduct(search.value);if(product){category.value=product.category;selection.textContent=`${product.name} · Categoria: ${product.category}`}});
-  category.addEventListener("change",()=>{search.value="";selection.textContent=category.value?`Categoria seleccionada: ${category.value}`:"Selecciona o escanea un producto; su categoria se completara automaticamente."});
-  return ()=>cart.map(({id,quantity})=>({productId:id,quantity}));
+  let lookupTimer,lookupSequence=0,lastCode="";
+  const lookupCode=()=>{
+    const value=code.value.trim(),sequence=++lookupSequence;
+    clearTimeout(lookupTimer);
+    if(value!==lastCode){lastCode=value;if(newProductFields){newProductFields.hidden=true;resetDraft()}}
+    if(!value){selection.textContent="Escribe o escanea el codigo para buscar el producto.";selection.classList.remove("danger");return}
+    const cached=findProduct(value);
+    selection.textContent=cached?`Verificando ${cached.name}...`:"Buscando codigo en el catalogo...";
+    selection.classList.remove("danger");
+    lookupTimer=setTimeout(async()=>{
+      try{
+        const latest=await api(`${catalogPath}?search=${encodeURIComponent(value)}`);
+        if(sequence!==lookupSequence)return;
+        const product=findProduct(value,latest);
+        if(product){
+          const index=products.findIndex(item=>item.id===product.id);
+          if(index<0)products.push(product);else products[index]=product;
+          selection.textContent=product.active?`Producto encontrado: ${product.name} · ${product.category}`:`${product.name} esta inactivo y no se puede comprar.`;
+          selection.classList.toggle("danger",!product.active);
+          if(newProductFields)newProductFields.hidden=true;
+        }else if(purchase){
+          selection.textContent="Codigo no registrado. Ingresa los datos del producto para incluirlo en esta compra.";
+          if(newProductFields)newProductFields.hidden=false;
+        }else{
+          selection.textContent="Codigo no encontrado. Verifica el codigo del producto.";
+          selection.classList.add("danger");
+        }
+      }catch(error){
+        if(sequence!==lookupSequence)return;
+        selection.textContent="No fue posible verificar el codigo.";
+        selection.classList.add("danger");
+        toast(error.message,true);
+      }
+    },250);
+  };
+  const addFromCode=async()=>{
+    try{
+      const value=code.value.trim();
+      if(!value)throw new Error("Escribe o escanea el codigo del producto");
+      const latest=await api(`${catalogPath}?search=${encodeURIComponent(value)}`);
+      const product=findProduct(value,latest);
+      let item;
+      if(product){
+        if(!product.active)throw new Error("El producto esta inactivo y no se puede agregar a la compra");
+        const index=products.findIndex(row=>row.id===product.id);
+        if(index<0)products.push(product);else products[index]=product;
+        item={...product};
+      }else if(purchase){
+        if(!newProductFields)throw new Error("No encontramos ese codigo en el catalogo");
+        const existingDraft=cart.find(row=>normalizeCode(row.code)===normalizeCode(value)&&row.newProduct);
+        if(existingDraft){
+          item=existingDraft;
+        }else{
+          newProductFields.hidden=false;
+          const draft={
+          code:value,
+          name:form.elements.draftName.value.trim(),
+          category:form.elements.draftCategory.value,
+          purchasePrice:form.elements.draftPurchasePrice.value,
+          salePrice:form.elements.draftSalePrice.value,
+          minStock:form.elements.draftMinStock.value,
+          description:form.elements.draftDescription.value.trim(),
+          netWeight:form.elements.draftNetWeight.value.trim(),
+          entryDate:form.elements.draftEntryDate.value,
+          expirationDate:form.elements.draftExpirationDate.value
+          };
+          if(!draft.name)throw new Error("Ingresa el nombre del producto");
+          if(!draft.category)throw new Error("Selecciona la categoria del producto");
+          if(draft.purchasePrice===""||!Number.isFinite(Number(draft.purchasePrice))||Number(draft.purchasePrice)<0)throw new Error("Ingresa un precio de compra valido");
+          if(draft.salePrice===""||!Number.isFinite(Number(draft.salePrice))||Number(draft.salePrice)<0)throw new Error("Ingresa un precio de venta valido");
+          if(draft.minStock===""||!Number.isInteger(Number(draft.minStock))||Number(draft.minStock)<0)throw new Error("Ingresa un stock minimo valido");
+          item={...draft,purchasePrice:Number(draft.purchasePrice),salePrice:Number(draft.salePrice),minStock:Number(draft.minStock),id:`draft-${normalizeCode(value)}`,active:true,newProduct:draft};
+        }
+      }else{
+        throw new Error("No encontramos ese codigo en el catalogo");
+      }
+      const amount=Number(quantity.value);
+      if(!Number.isInteger(amount)||amount<1)throw new Error("La cantidad debe ser un entero mayor que cero");
+      const existing=cart.find(row=>row.id===item.id||normalizeCode(row.code)===normalizeCode(item.code));
+      if(existing)existing.quantity+=amount;else cart.push({...item,quantity:amount});
+      selection.textContent=`Producto agregado: ${item.name} · ${item.category}`;
+      selection.classList.remove("danger");
+      lookupSequence++;clearTimeout(lookupTimer);lastCode="";code.value="";quantity.value="1";
+      if(newProductFields){newProductFields.hidden=true;resetDraft()}
+      render();code.focus();
+    }catch(error){toast(error.message,true)}
+  };
+  form.querySelectorAll(".cart-add").forEach(button=>button.addEventListener("click",addFromCode));
+  code.addEventListener("input",lookupCode);
+  code.addEventListener("keydown",event=>{if(event.key!=="Enter")return;event.preventDefault();addFromCode()});
+  return ()=>cart.map(({id,quantity,newProduct})=>newProduct?({quantity,newProduct}):({productId:id,quantity}));
 }
 function invoiceMarkup(sale) {
   const date=new Date(sale.date).toLocaleString("es-CO",{dateStyle:"long",timeStyle:"short"});
@@ -330,10 +434,31 @@ function showInvoice(sale) {
   $("#modalBody").querySelector(".invoice-print").addEventListener("click",()=>{const popup=window.open("","_blank","width=800,height=700");if(!popup){toast("Permite ventanas emergentes para imprimir la factura",true);return}popup.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Factura ${escapeHtml(sale.id)}</title><style>body{font:15px Arial,sans-serif;color:#222;padding:28px;max-width:850px;margin:auto}header{display:flex;justify-content:space-between;border-bottom:2px solid #c62828;padding-bottom:12px}.invoice-customer{margin:22px 0}table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid #ddd;text-align:left}.invoice-total{text-align:right;margin-top:25px}.print-note{color:#666}@media print{button{display:none}}</style></head><body>${invoiceMarkup(sale).replace(/<button[^>]*class="primary invoice-print"[^>]*>.*?<\/button>/,"<p class=\"print-note\">Gracias por su compra</p>")}</body></html>`);popup.document.close();popup.focus();popup.print()});
 }
 async function renderPurchases(){
-  const [purchases,suppliers,products]=await Promise.all([api("/api/purchases"),api("/api/suppliers"),api("/api/products")]);
+  const [purchases,suppliers,products,categories]=await Promise.all([api("/api/purchases"),api("/api/suppliers"),api("/api/purchases/products"),api("/api/categories")]);
   const supplierNames=new Map(suppliers.map(supplier=>[supplier.id,supplier.name]));
-  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>Compras</h2><button class="primary" style="width:auto" id="newPurchase">Registrar compra</button></div>${table(["Fecha","Proveedor","Total","Productos"],purchases.map(p=>`<tr><td>${new Date(p.date).toLocaleString("es-CO")}</td><td>${escapeHtml(supplierNames.get(p.supplierId)||p.supplierId)}</td><td>$${Number(p.total).toLocaleString("es-CO")}</td><td>${p.items.length}</td></tr>`).join("")||`<tr><td colspan="4" class="empty">Sin compras registradas</td></tr>`)}</div>`;
-  $("#newPurchase").addEventListener("click",()=>{openModal("Registrar compra",`<form id="purchaseForm" class="form-grid"><label class="full">Proveedor<select name="supplierId" required>${suppliers.filter(s=>s.active).map(s=>`<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("")}</select></label>${cartFields(products,true)}<label class="full">Motivo<input name="reason" value="Compra registrada"></label><button class="primary full">Confirmar compra</button></form>`);const form=$("#modalBody").querySelector("#purchaseForm");const getItems=bindCart(form,products,true);form.addEventListener("submit",async event=>{event.preventDefault();try{const items=getItems();if(!items.length)throw new Error("Agrega al menos un producto");await api("/api/purchases",{method:"POST",body:JSON.stringify({supplierId:form.elements.supplierId.value,reason:form.elements.reason.value,items})});closeModal();toast("Compra registrada");await renderPurchases()}catch(error){toast(error.message,true)}})});
+  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>Compras</h2><button class="primary" style="width:auto" id="newPurchase">Registrar compra</button></div>${table(["Fecha","Proveedor","Total","Productos","Accion"],purchases.map(p=>`<tr><td>${new Date(p.date).toLocaleString("es-CO")}</td><td>${escapeHtml(supplierNames.get(p.supplierId)||p.supplierName||p.supplierId)}</td><td>$${Number(p.total).toLocaleString("es-CO")}</td><td>${p.items.length}</td><td><button type="button" class="secondary view-purchase" data-id="${escapeHtml(p.id)}">Ver compra</button></td></tr>`).join("")||`<tr><td colspan="5" class="empty">Sin compras registradas</td></tr>`)}</div>`;
+  content.querySelectorAll(".view-purchase").forEach(button=>button.addEventListener("click",async()=>{
+    try {
+      const purchase=await api(`/api/purchases/${encodeURIComponent(button.dataset.id)}`);
+      const supplier=suppliers.find(item=>item.id===purchase.supplierId);
+      const purchaseDate=new Date(purchase.date);
+      const date=Number.isFinite(purchaseDate.getTime())?purchaseDate.toLocaleDateString("es-CO"):"-";
+      const time=Number.isFinite(purchaseDate.getTime())?purchaseDate.toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"-";
+      const supplierDetails=[
+        ["Proveedor",supplier?.name||purchase.supplierName||"-"],
+        ["NIT",supplier?.nit||"-"],
+        ["Laboratorio",supplier?.laboratory||"-"],
+        ["Fecha",date],
+        ["Hora",time]
+      ].map(([label,value])=>`<p><strong>${label}:</strong> ${escapeHtml(value)}</p>`).join("");
+      const items=(purchase.items||[]).map(item=>{
+        const product=products.find(row=>row.id===item.productId);
+        return `<tr><td>${escapeHtml(product?.code||"-")}</td><td>${escapeHtml(item.name||product?.name||"-")}</td><td>${Number(item.quantity)||0}</td><td>$${Number(item.unitPrice||0).toLocaleString("es-CO")}</td><td>$${Number(item.subtotal||0).toLocaleString("es-CO")}</td></tr>`;
+      }).join("");
+      openModal("Detalle de compra",`<section class="form-grid">${supplierDetails}</section>${table(["Codigo producto","Nombre producto","Cantidad","Precio de compra","Subtotal"],items||'<tr><td colspan="5" class="empty">Sin productos registrados</td></tr>')}<h3 class="invoice-total">Total: $${Number(purchase.total||0).toLocaleString("es-CO")}</h3>`);
+    } catch(error) { toast(error.message,true); }
+  }));
+  $("#newPurchase").addEventListener("click",()=>{openModal("Registrar compra",`<form id="purchaseForm" class="form-grid"><label class="full">Proveedor<select name="supplierId" required>${suppliers.filter(s=>s.active).map(s=>`<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("")}</select></label>${cartFields(products,true,categories)}<label class="full">Motivo<input name="reason" value="Compra registrada"></label><button class="primary full">Confirmar compra</button></form>`);const form=$("#modalBody").querySelector("#purchaseForm");const getItems=bindCart(form,products,true);form.addEventListener("submit",async event=>{event.preventDefault();try{const items=getItems();if(!items.length)throw new Error("Agrega al menos un producto");await api("/api/purchases",{method:"POST",body:JSON.stringify({supplierId:form.elements.supplierId.value,reason:form.elements.reason.value,items})});closeModal();toast("Compra registrada");await renderPurchases()}catch(error){toast(error.message,true)}})});
 }
 async function renderSales(){
   const [sales,products,customers]=await Promise.all([api("/api/sales"),api("/api/products"),api("/api/customers")]);

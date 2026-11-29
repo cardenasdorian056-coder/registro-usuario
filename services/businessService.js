@@ -18,6 +18,18 @@ function isValidDateOnly(value) {
 function createBusinessService(repository) {
   const publicUser = (u) => u ? ({ id: u.id, name: u.name, email: u.email, cedula: u.cedula || null, phone: u.phone || null, role: u.role, active: u.active, photo: u.photo || null }) : null;
   const transaction = work => typeof repository.transaction === "function" ? repository.transaction(work) : work();
+  const createProductRecord = async data => {
+    validateProduct(data);
+    assert(!(await repository.list("products")).some(p => p.code.toLowerCase() === data.code.toLowerCase()), "El codigo de producto ya existe");
+    if (data.barcode) assert(!(await repository.list("products")).some(p => p.barcode === data.barcode), "El codigo de barras ya esta registrado", 409);
+    const category = (await repository.list("categories")).find(item => item.name === data.category);
+    assert(category, "La categoria seleccionada no existe", 409);
+    if (data.supplierId) {
+      const supplier = await repository.get("suppliers", data.supplierId);
+      assert(supplier && supplier.active, "El proveedor seleccionado no existe o esta inactivo", 409);
+    }
+    return repository.add("products", { ...data, categoryCode: category.code, purchasePrice: Number(data.purchasePrice), salePrice: Number(data.salePrice), quantity: Number(data.quantity), minStock: Number(data.minStock), active: data.active !== false });
+  };
 
   return {
     publicUser,
@@ -51,22 +63,14 @@ function createBusinessService(repository) {
       changes.cedula = cedula;
       return publicUser(await repository.update("users", id, changes));
     },
-    async createProduct(data) {
-      validateProduct(data);
-      assert(!(await repository.list("products")).some(p => p.code.toLowerCase() === data.code.toLowerCase()), "El codigo de producto ya existe");
-      if (data.barcode) assert(!(await repository.list("products")).some(p => p.barcode === data.barcode), "El codigo de barras ya esta registrado", 409);
-      assert((await repository.list("categories")).includes(data.category), "La categoria seleccionada no existe", 409);
-      if (data.supplierId) {
-        const supplier = await repository.get("suppliers", data.supplierId);
-        assert(supplier && supplier.active, "El proveedor seleccionado no existe o esta inactivo", 409);
-      }
-      return repository.add("products", { ...data, purchasePrice: Number(data.purchasePrice), salePrice: Number(data.salePrice), quantity: Number(data.quantity), minStock: Number(data.minStock), active: data.active !== false });
-    },
+    async createProduct(data) { return createProductRecord(data); },
     async updateProduct(id, data) {
       const product = await repository.get("products", id); assert(product, "Producto no encontrado", 404);
       const merged = { ...product, ...data };
       validateProduct(merged);
-      assert((await repository.list("categories")).includes(merged.category), "La categoria seleccionada no existe", 409);
+      const category = (await repository.list("categories")).find(item => item.name === merged.category);
+      assert(category, "La categoria seleccionada no existe", 409);
+      merged.categoryCode = category.code;
       assert(!(await repository.list("products")).some(p => p.id !== id && p.code.toLowerCase() === String(merged.code).toLowerCase()), "El codigo de producto ya existe");
       if (merged.barcode) assert(!(await repository.list("products")).some(p => p.id !== id && p.barcode === merged.barcode), "El codigo de barras ya esta registrado", 409);
       if (merged.supplierId) {
@@ -83,7 +87,13 @@ function createBusinessService(repository) {
       let total = 0;
       const prepared = [];
       for (const item of data.items) {
-        const product = await repository.get("products", item.productId);
+        let product;
+        if (item.newProduct) {
+          assert(!item.productId, "Indica un producto existente o los datos de un producto nuevo");
+          product = await createProductRecord({ ...item.newProduct, supplierId: data.supplierId, quantity: 0, active: true });
+        } else {
+          product = await repository.get("products", item.productId);
+        }
         assert(product && product.active, "Producto no encontrado o inactivo", 404);
         assert(Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0, "Cantidad de compra invalida");
         const quantity = Number(item.quantity);

@@ -62,9 +62,11 @@ CREATE TABLE IF NOT EXISTS suppliers (
 
 CREATE TABLE IF NOT EXISTS categories (
   id VARCHAR(40) NOT NULL,
+  code VARCHAR(60) NOT NULL,
   name VARCHAR(120) NOT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
+  CONSTRAINT uq_categories_code UNIQUE (code),
   CONSTRAINT uq_categories_name UNIQUE (name)
 ) ENGINE=InnoDB;
 
@@ -258,12 +260,12 @@ CREATE TABLE IF NOT EXISTS sessions (
 ) ENGINE=InnoDB;
 
 -- Semillas demostrativas. La contraseña de las cuatro cuentas es Demo123* (bcrypt cost 10).
-INSERT IGNORE INTO categories (id, name) VALUES
-  ('cat-001', 'Medicamentos'),
-  ('cat-002', 'Vitaminas'),
-  ('cat-003', 'Cuidado personal'),
-  ('cat-004', 'Optica'),
-  ('cat-005', 'Primeros auxilios');
+INSERT IGNORE INTO categories (id, code, name) VALUES
+  ('cat-001', 'CAT-001', 'Medicamentos'),
+  ('cat-002', 'CAT-002', 'Vitaminas'),
+  ('cat-003', 'CAT-003', 'Cuidado personal'),
+  ('cat-004', 'CAT-004', 'Optica'),
+  ('cat-005', 'CAT-005', 'Primeros auxilios');
 
 INSERT IGNORE INTO users (id, name, email, cedula, password_hash, role, active) VALUES
   ('usr-admin', 'Administrador demostracion', 'admin@donmarcos.demo', '1000000001', '$2b$10$Zcv3h05LkAsKmqpbStSD6OgBZbRsHUXcMTDVv.Y7ZPInmZ69nGbWa', 'Administrador', TRUE),

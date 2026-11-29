@@ -8,7 +8,7 @@ Sistema de gestion de inventario, ventas, compras y citas construido con Node.js
 npm install
 ```
 
-Copie `.env.example` a `.env`. En XAMPP, inicie Apache y MySQL (MariaDB), importe `database/schema.sql` en phpMyAdmin y revise en `.env` `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` para que coincidan con su instalacion local. `DB_DRIVER=mysql` activa MariaDB; use `DB_DRIVER=memory` para ejecutar con datos temporales. No comparta ni suba `.env` a Git. Si la base se importo antes de agregar la columna `product_name_snapshot`, ejecute una vez `database/migrations/001_movement_name_snapshot.sql` desde phpMyAdmin.
+Copie `.env.example` a `.env`. En XAMPP, inicie Apache y MySQL (MariaDB), importe `database/schema.sql` en phpMyAdmin y revise en `.env` `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` para que coincidan con su instalacion local. `DB_DRIVER=mysql` activa MariaDB; use `DB_DRIVER=memory` para ejecutar con datos temporales. No comparta ni suba `.env` a Git. Si la base se importo antes de agregar la columna `product_name_snapshot`, ejecute una vez `database/migrations/001_movement_name_snapshot.sql` desde phpMyAdmin. En bases existentes, el servidor agrega automaticamente el codigo unico de categoria al iniciar; tambien puede ejecutar `database/migrations/002_category_code.sql` manualmente desde phpMyAdmin.
 
 ## Ejecucion
 
@@ -47,7 +47,7 @@ Los perfiles aceptan foto JPG, PNG o WebP de hasta 1 MB. En modo MariaDB, los ca
 
 ## Ventas, compras y codigos de barras
 
-Los formularios de ventas y compras aceptan lectores de codigo de barras que escriben como teclado: el codigo leido debe coincidir con el campo Codigo del producto. Tambien se puede buscar el producto por nombre y filtrar por categoria; al elegir un producto, su categoria se completa automaticamente. Las ventas solicitan la cedula del cliente, reutilizan clientes registrados o guardan los datos de uno nuevo, y generan una factura imprimible con fecha, hora, cliente, productos, cantidades, precios y empleado responsable. Los usuarios del sistema deben registrar su cedula.
+Los formularios de ventas y compras solicitan el codigo del producto (o aceptan un lector de codigo de barras que lo escriba como teclado); al ingresarlo, el nombre y la categoria se muestran automaticamente desde el catalogo. El producto se agrega al detalle con su precio correspondiente. Las ventas solicitan la cedula del cliente, reutilizan clientes registrados o guardan los datos de uno nuevo, y generan una factura imprimible con fecha, hora, cliente, productos, cantidades, precios y empleado responsable. Los usuarios del sistema deben registrar su cedula.
 
 ## API principal
 
