@@ -1,7 +1,8 @@
 node_modules/
 .env
-$carpetas = @("models", "routes", "middlewares", "public", "public\css", "public\js")
-
-foreach ($carpeta in $carpetas) {
-    New-Item $carpeta -ItemType Directory -Force
-}
+.env.*
+!.env.example
+coverage/
+dist/
+build/
+npm-debug.log*

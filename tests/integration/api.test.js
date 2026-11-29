@@ -30,7 +30,7 @@ test("venta actualiza inventario y permiso empleado puede operar", async () => {
   try {
     let response = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "empleado@donmarcos.demo", password: "Demo123*" }) });
     const employee = await response.json();
-    response = await fetch(`${base}/api/sales`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${employee.token}` }, body: JSON.stringify({ items: [{ productId: "prd-1", quantity: 2 }] }) });
+    response = await fetch(`${base}/api/sales`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${employee.token}` }, body: JSON.stringify({ customerId: "cus-1", items: [{ productId: "prd-1", quantity: 2 }] }) });
     assert.equal(response.status, 201);
     const sale = await response.json();
     assert.equal(sale.total, 10000);
@@ -44,7 +44,7 @@ test("usuario se agrega una sola vez, puede editarse con foto y cliente no ve el
   try {
     let response = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "admin@donmarcos.demo", password: "Demo123*" }) });
     const admin = await response.json();
-    const payload = { name: "Usuario foto", email: "foto@demo.local", password: "Foto12345", role: "Empleado", photo: "data:image/png;base64,aGVsbG8=" };
+    const payload = { name: "Usuario foto", email: "foto@demo.local", cedula: "1000000077", password: "Foto12345", role: "Empleado", photo: "data:image/png;base64,aGVsbG8=" };
     const createOptions = { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` }, body: JSON.stringify(payload) };
     const createResponses = await Promise.all([fetch(`${base}/api/users`, createOptions), fetch(`${base}/api/users`, createOptions)]);
     const createStatuses = createResponses.map(result => result.status).sort();
@@ -75,7 +75,7 @@ test("enfermera puede vender y administrar citas; cliente consulta horarios sin 
     response = await fetch(`${base}/api/products`, { headers: { authorization: `Bearer ${nurse.token}` } });
     const products = await response.json();
     assert.equal(products[0].purchasePrice, undefined);
-    response = await fetch(`${base}/api/sales`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${nurse.token}` }, body: JSON.stringify({ items: [{ productId: "prd-1", quantity: 1 }] }) });
+    response = await fetch(`${base}/api/sales`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${nurse.token}` }, body: JSON.stringify({ customerId: "cus-1", items: [{ productId: "prd-1", quantity: 1 }] }) });
     assert.equal(response.status, 201);
     response = await fetch(`${base}/api/appointments`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${nurse.token}` }, body: JSON.stringify({ customerName: "Paciente de prueba", professional: "Optometra 2", date: "2027-01-15", time: "10:00" }) });
     assert.equal(response.status, 201);

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { validateUser, validateProduct, isPassword, positiveInteger, assert: assertRule } = require("../../validators/validators");
 
 test("usuario valida correo, rol y contraseña segura", () => {
-  validateUser({ name: "Prueba", email: "prueba@demo.local", role: "Cliente", password: "Prueba123" });
+  validateUser({ name: "Prueba", email: "prueba@demo.local", cedula: "1000000099", role: "Cliente", password: "Prueba123" });
   assert.equal(isPassword("Prueba123"), true);
   assert.throws(() => validateUser({ name: "", email: "mal", role: "Otro" }), /obligatorio|electronico|valido|Rol/i);
 });

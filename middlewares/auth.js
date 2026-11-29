@@ -1,9 +1,9 @@
 const crypto = require("crypto");
 
 function authenticate(repository) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const token = req.header("authorization")?.replace(/^Bearer\s+/i, "");
-    req.user = token ? repository.getSession(token) : null;
+    req.user = token ? await repository.getSession(token) : null;
     if (!req.user) return res.status(401).json({ error: "Autenticacion requerida" });
     if (!req.user.active) return res.status(403).json({ error: "Usuario desactivado" });
     next();

@@ -1,6 +1,6 @@
 # Drogueria Don Marcos
 
-Sistema demostrativo de gestion de inventario y citas, construido con Node.js, Express, HTML, CSS y JavaScript. Usa una implementacion de almacenamiento en memoria; no conecta MySQL ni ejecuta consultas SQL.
+Sistema de gestion de inventario, ventas, compras y citas construido con Node.js, Express, HTML, CSS y JavaScript. Incluye almacenamiento en MariaDB/MySQL mediante `mysql2` y un repositorio en memoria para desarrollo sin base de datos.
 
 ## Instalacion
 
@@ -8,7 +8,7 @@ Sistema demostrativo de gestion de inventario y citas, construido con Node.js, E
 npm install
 ```
 
-Copie `.env.example` a `.env` para configurar el puerto y la clave temporal de confirmacion de cambios. El valor inicial de `EDIT_CONFIRMATION_PASSWORD` es `1234`.
+Copie `.env.example` a `.env`. En XAMPP, inicie Apache y MySQL (MariaDB), importe `database/schema.sql` en phpMyAdmin y revise en `.env` `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` para que coincidan con su instalacion local. `DB_DRIVER=mysql` activa MariaDB; use `DB_DRIVER=memory` para ejecutar con datos temporales. No comparta ni suba `.env` a Git. Si la base se importo antes de agregar la columna `product_name_snapshot`, ejecute una vez `database/migrations/001_movement_name_snapshot.sql` desde phpMyAdmin.
 
 ## Ejecucion
 
@@ -20,8 +20,8 @@ Abra `http://localhost:3000`.
 
 ## Arquitectura
 
-- `config`: configuracion; actualmente indica que MySQL esta deshabilitado.
-- `repositories`: implementacion intercambiable de datos. `inMemoryRepository.js` administra los datos simulados.
+- `config`: pool de conexiones MariaDB/MySQL desde variables de entorno.
+- `repositories`: implementaciones intercambiables MariaDB/MySQL y memoria.
 - `services`: reglas de negocio y operaciones compuestas.
 - `controllers`: disponible para ampliar el MVC; las rutas REST actuales coordinan la capa de servicio.
 - `routes`: API REST protegida y rutas de autenticacion.
@@ -30,7 +30,7 @@ Abra `http://localhost:3000`.
 - `public`: HTML, CSS y JavaScript sin frameworks frontend.
 - `tests/unit` y `tests/integration`: pruebas aisladas.
 
-La interfaz de repositorio permite reemplazar la implementacion en memoria por MySQL sin modificar frontend ni reglas de negocio.
+El esquema SQL esta en `database/schema.sql`; es compatible con MariaDB 10.4 de XAMPP y crea `drogueria_don_marcos`, sus tablas, indices, claves foraneas y datos demostrativos. El servidor selecciona la base de datos indicada por `DB_DRIVER` al iniciar. Las cuentas demostrativas usan `Demo123*`; cambie o elimine esas cuentas antes de usar datos reales.
 
 ## Credenciales demostrativas
 
@@ -43,7 +43,11 @@ Contrasena comun: `Demo123*`
 | Enfermera | `enfermera@donmarcos.demo` |
 
 Todas son cuentas ficticias identificadas como demostracion.
-Los perfiles aceptan foto JPG, PNG o WebP de hasta 1 MB. Al no haber base de datos conectada, fotos y demas cambios solo permanecen en memoria mientras el servidor esta ejecutandose; al reiniciar, vuelven los datos demostrativos.
+Los perfiles aceptan foto JPG, PNG o WebP de hasta 1 MB. En modo MariaDB, los cambios quedan persistidos; en modo memoria se pierden al reiniciar.
+
+## Ventas, compras y codigos de barras
+
+Los formularios de ventas y compras aceptan lectores de codigo de barras que escriben como teclado: el codigo leido debe coincidir con el campo Codigo del producto. Tambien se puede buscar el producto por nombre y filtrar por categoria; al elegir un producto, su categoria se completa automaticamente. Las ventas solicitan la cedula del cliente, reutilizan clientes registrados o guardan los datos de uno nuevo, y generan una factura imprimible con fecha, hora, cliente, productos, cantidades, precios y empleado responsable. Los usuarios del sistema deben registrar su cedula.
 
 ## API principal
 

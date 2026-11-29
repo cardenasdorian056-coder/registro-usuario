@@ -23,10 +23,10 @@ function createRepository(seed = true) {
       if (!seed) return;
       const password = await bcrypt.hash("Demo123*", 10);
       state.users = [
-        { id: "usr-admin", name: "Administrador demostracion", email: "admin@donmarcos.demo", passwordHash: password, role: "Administrador", active: true },
-        { id: "usr-employee", name: "Empleado demostracion", email: "empleado@donmarcos.demo", passwordHash: password, role: "Empleado", active: true },
-        { id: "usr-nurse", name: "Enfermera demostracion", email: "enfermera@donmarcos.demo", passwordHash: password, role: "Enfermera", active: true },
-        { id: "usr-client", name: "Cliente demostracion", email: "cliente@donmarcos.demo", passwordHash: password, role: "Cliente", active: true }
+        { id: "usr-admin", name: "Administrador demostracion", email: "admin@donmarcos.demo", cedula: "1000000001", passwordHash: password, role: "Administrador", active: true },
+        { id: "usr-employee", name: "Empleado demostracion", email: "empleado@donmarcos.demo", cedula: "1000000002", passwordHash: password, role: "Empleado", active: true },
+        { id: "usr-nurse", name: "Enfermera demostracion", email: "enfermera@donmarcos.demo", cedula: "1000000003", passwordHash: password, role: "Enfermera", active: true },
+        { id: "usr-client", name: "Cliente demostracion", email: "cliente@donmarcos.demo", cedula: "1000000004", passwordHash: password, role: "Cliente", active: true }
       ];
       state.suppliers = [
         { id: "sup-1", name: "Proveedor demostrativo 1", nit: "900000001", email: "proveedor1@demo.local", phone: "3000000001", address: "Direccion demostrativa", laboratory: "Laboratorio demostrativo", active: true }

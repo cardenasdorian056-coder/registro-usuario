@@ -14,6 +14,7 @@ function assert(condition, message, status = 400) {
 
 function validateUser(data) {
   assert(requiredText(data.name), "El nombre es obligatorio");
+  assert(requiredText(data.cedula), "El numero de cedula es obligatorio");
   assert(isEmail(data.email), "Ingrese un correo electronico valido");
   assert(["Administrador", "Empleado", "Enfermera", "Cliente"].includes(data.role), "Rol invalido");
   if (data.password !== undefined) assert(isPassword(data.password), "La contrasena debe tener 8 caracteres, letras y numeros");

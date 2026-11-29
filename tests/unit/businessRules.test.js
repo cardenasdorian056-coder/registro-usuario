@@ -7,7 +7,7 @@ test("venta rechaza cantidades superiores al inventario", async () => {
   const repository = createRepository(true); await repository.init();
   const service = createBusinessService(repository);
   assert.throws(
-    () => service.createSale({ items: [{ productId: "prd-1", quantity: 999 }] }, { id: "usr-admin", name: "Administrador demostracion" }),
+    () => service.createSale({ customerId: "cus-1", items: [{ productId: "prd-1", quantity: 999 }] }, { id: "usr-admin", name: "Administrador demostracion" }),
     /Inventario insuficiente/
   );
 });
