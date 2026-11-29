@@ -7,7 +7,6 @@ const clone = (value) => value === undefined ? null : JSON.parse(JSON.stringify(
 function createRepository(seed = true) {
   const state = {
     users: [],
-    registrationRequests: [],
     customers: [],
     products: [],
     categories: ["Medicamentos", "Vitaminas", "Cuidado personal", "Optica", "Primeros auxilios"],
@@ -16,7 +15,6 @@ function createRepository(seed = true) {
     sales: [],
     movements: [],
     appointments: [],
-    productRequests: [],
     sessions: new Map()
   };
 
@@ -31,17 +29,14 @@ function createRepository(seed = true) {
         { id: "usr-client", name: "Cliente demostracion", email: "cliente@donmarcos.demo", passwordHash: password, role: "Cliente", active: true }
       ];
       state.suppliers = [
-        { id: "sup-1", name: "Proveedor demostrativo 1", email: "proveedor1@demo.local", phone: "3000000001", address: "Direccion demostrativa", active: true }
+        { id: "sup-1", name: "Proveedor demostrativo 1", nit: "900000001", email: "proveedor1@demo.local", phone: "3000000001", address: "Direccion demostrativa", laboratory: "Laboratorio demostrativo", active: true }
       ];
       state.customers = [
-        { id: "cus-1", name: "Cliente demostracion", email: "cliente@donmarcos.demo", phone: "3000000000", active: true }
+        { id: "cus-1", name: "Cliente demostracion", document: "1000000000", email: "cliente@donmarcos.demo", phone: "3000000000", cedula: "1000000000", active: true }
       ];
       state.products = [
-        { id: "prd-1", code: "MED-001", name: "Acetaminofen demostrativo", description: "Producto de prueba", category: "Medicamentos", purchasePrice: 3000, salePrice: 5000, quantity: 25, minStock: 5, expirationDate: "2027-06-30", active: true },
-        { id: "prd-2", code: "OPT-001", name: "Gafas demostrativas", description: "Producto de prueba para optica", category: "Optica", purchasePrice: 40000, salePrice: 65000, quantity: 3, minStock: 4, expirationDate: "", active: true }
-      ];
-      state.registrationRequests = [
-        { id: "req-1", name: "Solicitante demostrativo", email: "nuevo@demo.local", passwordHash: await bcrypt.hash("Nuevo123*", 10), role: "Cliente", status: "Pendiente", createdAt: new Date().toISOString() }
+        { id: "prd-1", code: "MED-001", name: "Acetaminofen demostrativo", description: "Producto de prueba", category: "Medicamentos", supplierId: "sup-1", purchasePrice: 3000, salePrice: 5000, quantity: 25, minStock: 5, netWeight: "500 mg", entryDate: "2026-11-01", expirationDate: "2027-06-30", active: true },
+        { id: "prd-2", code: "OPT-001", name: "Gafas demostrativas", description: "Producto de prueba para optica", category: "Optica", supplierId: "sup-1", purchasePrice: 40000, salePrice: 65000, quantity: 3, minStock: 4, netWeight: "1 unidad", entryDate: "2026-11-01", expirationDate: "", active: true }
       ];
       state.appointments = [
         { id: "apt-1", customerId: "cus-1", customerName: "Cliente demostracion", professional: "Optometra demostrativo", date: new Date().toISOString().slice(0, 10), time: "09:00", status: "Pendiente", notes: "Cita de prueba" }
@@ -49,9 +44,9 @@ function createRepository(seed = true) {
     },
     snapshot() { return clone(state); },
     reset() {
-      state.users = []; state.registrationRequests = []; state.customers = []; state.products = [];
+      state.users = []; state.customers = []; state.products = [];
       state.suppliers = []; state.purchases = []; state.sales = []; state.movements = [];
-      state.appointments = []; state.productRequests = []; state.sessions = new Map();
+      state.appointments = []; state.sessions = new Map();
     },
     list(collection, query = {}) {
       let rows = clone(state[collection] || []);
@@ -74,6 +69,26 @@ function createRepository(seed = true) {
       if (!row) return null;
       Object.assign(row, changes);
       return clone(row);
+    },
+    addCategory(name) {
+      if (!state.categories.includes(name)) state.categories.push(name);
+      return name;
+    },
+    updateCategory(oldName, newName) {
+      const index = state.categories.indexOf(oldName);
+      if (index < 0) return null;
+      state.categories[index] = newName;
+      state.products.forEach(product => {
+        if (product.category === oldName) product.category = newName;
+      });
+      return newName;
+    },
+    removeCategory(name) {
+      const index = state.categories.indexOf(name);
+      if (index < 0) return false;
+      if (state.products.some(product => product.category === name)) return false;
+      state.categories.splice(index, 1);
+      return true;
     },
     remove(collection, id) {
       const index = (state[collection] || []).findIndex(r => r.id === id);

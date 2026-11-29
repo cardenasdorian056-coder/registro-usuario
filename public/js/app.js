@@ -105,11 +105,11 @@ $("#logoutBtn").addEventListener("click", logout);
 $("#menuBtn").addEventListener("click", () => $(".sidebar").classList.toggle("open"));
 
 const modulesByRole = {
-  Administrador: ["dashboard","users","requests","customers","products","suppliers","purchases","sales","movements","appointments","catalog","reports","profile"],
-  Empleado: ["dashboard","customers","products","purchases","sales","movements","appointments","profile"],
+  Administrador: ["dashboard","users","customers","categories","suppliers","products","purchases","sales","movements","appointments","reports","profile"],
+  Empleado: ["dashboard","customers","categories","products","purchases","sales","movements","appointments","profile"],
   Enfermera: ["dashboard","sales","appointments","customers","profile"]
 };
-const labels = { dashboard:"Panel", users:"Usuarios", requests:"Solicitudes", customers:"Clientes", products:"Productos", suppliers:"Proveedores", purchases:"Compras", sales:"Ventas", movements:"Movimientos", appointments:"Citas", catalog:"Catalogo", reports:"Reportes", profile:"Mi perfil" };
+const labels = { dashboard:"Panel", users:"Usuarios", customers:"Clientes", categories:"Categorias", products:"Productos", suppliers:"Proveedores", purchases:"Compras", sales:"Ventas", movements:"Movimientos", appointments:"Citas", reports:"Reportes", profile:"Mi perfil" };
 function buildNavigation() {
   const modules = modulesByRole[currentUser.role] || [];
   $("#mainNav").innerHTML = modules.map(name => `<button class="nav-item" data-route="${name}">${labels[name]}</button>`).join("");
@@ -126,7 +126,7 @@ async function route(name) {
   document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.route === name));
   $("#pageTitle").textContent = labels[name] || "Panel";
   $(".sidebar").classList.remove("open");
-  const renderers = { dashboard:renderDashboard, users:renderUsers, requests:renderRequests, customers:renderCustomers, products:renderProducts, suppliers:renderSuppliers, purchases:renderPurchases, sales:renderSales, movements:renderMovements, appointments:renderAppointments, catalog:renderCatalog, reports:renderReports, profile:renderProfile };
+  const renderers = { dashboard:renderDashboard, users:renderUsers, customers:renderCustomers, categories:renderCategories, products:renderProducts, suppliers:renderSuppliers, purchases:renderPurchases, sales:renderSales, movements:renderMovements, appointments:renderAppointments, reports:renderReports, profile:renderProfile };
   await (renderers[name] || renderDashboard)();
 }
 
@@ -150,7 +150,7 @@ async function renderDashboard() {
   try {
     const [d, analytics] = await Promise.all([api("/api/dashboard"), api("/api/dashboard/analytics")]);
     const metrics = currentUser.role === "Administrador"
-      ? [["Productos",d.totalProducts],["Disponibles",d.availableProducts],["Bajo inventario",d.lowStockProducts],["Proximos a vencer",d.expiringProducts],["Ventas",d.totalSales],["Compras",d.purchaseCount],["Citas pendientes",d.pendingAppointments],["Solicitudes",d.pendingRequests]]
+      ? [["Productos",d.totalProducts],["Disponibles",d.availableProducts],["Bajo inventario",d.lowStockProducts],["Proximos a vencer",d.expiringProducts],["Ventas",d.totalSales],["Compras",d.purchaseCount],["Citas pendientes",d.pendingAppointments]]
       : currentUser.role === "Empleado"
         ? [["Productos",d.totalProducts],["Disponibles",d.availableProducts],["Bajo inventario",d.lowStockProducts],["Ventas",d.totalSales],["Citas pendientes",d.pendingAppointments]]
         : [["Ventas",d.totalSales],["Citas pendientes",d.pendingAppointments]];
@@ -238,12 +238,6 @@ async function renderProfile() {
     });
   });
 }
-async function renderRequests() {
-  const requests = await api("/api/registration-requests");
-  content.innerHTML = `<div class="panel"><h2>Solicitudes de registro</h2>${table(["Solicitante","Correo","Estado","Accion"],requests.map(r=>`<tr><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.email)}</td><td>${r.status}</td><td>${r.status==="Pendiente"?`<button class="secondary" data-decision="Aprobada" data-id="${r.id}">Aprobar</button> <button class="danger" data-decision="Rechazada" data-id="${r.id}">Rechazar</button>`:"-"}</td></tr>`).join(""))}</div>`;
-  content.querySelectorAll("[data-decision]").forEach(btn=>btn.addEventListener("click",async()=>{try{await api(`/api/registration-requests/${btn.dataset.id}/decision`,{method:"POST",body:JSON.stringify({decision:btn.dataset.decision})});toast("Solicitud procesada");renderRequests()}catch(error){toast(error.message,true)}}));
-}
-
 async function renderCustomers(){await simpleCollection("/api/customers","Clientes","customer");}
 async function renderSuppliers(){await simpleCollection("/api/suppliers","Proveedores","supplier");}
 async function simpleCollection(path,title,type) {
@@ -265,8 +259,21 @@ async function simpleCollection(path,title,type) {
   }
 }
 
+async function renderCategories(){
+  const categories=await api("/api/categories");
+  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>Categorias</h2>${currentUser.role==="Administrador"?'<button class="primary" style="width:auto" id="newCategory">Nueva categoria</button>':""}</div>${table(["Nombre"],categories.map(name=>`<tr><td>${escapeHtml(name)}</td></tr>`).join("")||'<tr><td class="empty">Sin categorias</td></tr>')}</div>`;
+  if(currentUser.role==="Administrador"){
+    $("#newCategory").addEventListener("click",()=>openModal("Nueva categoria",'<form id="categoryForm" class="form-grid"><label class="full">Nombre<input name="name" required></label><button class="primary full">Crear categoria</button></form>'));
+  }
+  $("#modalBody").addEventListener("submit",async event=>{
+    if(event.target.id!=="categoryForm")return;
+    event.preventDefault();
+    try{await api("/api/categories",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});closeModal();toast("Categoria creada");await renderCategories();}
+    catch(error){toast(error.message,true);}
+  });
+}
 async function renderProducts(){
-  const [products,categories]=await Promise.all([api("/api/products"),api("/api/categories")]);
+  const [products,categories,suppliers]=await Promise.all([api("/api/products"),api("/api/categories"),api("/api/suppliers").catch(()=>[])]);
   const canManage=currentUser.role==="Administrador";
   content.innerHTML=`<div class="panel"><div class="panel-head"><h2>Productos</h2><div class="toolbar"><input id="productSearch" placeholder="Buscar"><select id="categoryFilter"><option value="">Todas las categorias</option>${categories.map(c=>`<option>${c}</option>`).join("")}</select></div>${canManage?'<button class="primary" style="width:auto" id="newProduct">Nuevo producto</button>':""}</div><div id="productTable"></div></div>`;
   const draw=()=>{const search=$("#productSearch").value.toLowerCase(),category=$("#categoryFilter").value;const filtered=products.filter(p=>(!search||JSON.stringify(p).toLowerCase().includes(search))&&(!category||p.category===category));$("#productTable").innerHTML=table(["Codigo","Nombre","Categoria","Precio venta","Existencia","Estado",...(canManage?["Accion"]:[])],filtered.map(p=>`<tr><td>${escapeHtml(p.code)}</td><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.category)}</td><td>$${Number(p.salePrice).toLocaleString("es-CO")}</td><td>${p.quantity}${p.quantity<=p.minStock?' <span class="badge danger">Bajo</span>':''}</td><td>${p.active?"Activo":"Inactivo"}${canManage?`</td><td><button class="icon-btn edit-product" data-id="${escapeHtml(p.id)}" aria-label="Editar ${escapeHtml(p.name)}" title="Editar">✎</button> <button class="icon-btn danger delete-product" data-id="${escapeHtml(p.id)}" aria-label="Eliminar ${escapeHtml(p.name)}" title="Eliminar">🗑</button>`:""}</td></tr>`).join("")||`<tr><td colspan="${canManage?7:6}" class="empty">No hay resultados</td></tr>`);if(canManage){
@@ -274,7 +281,7 @@ async function renderProducts(){
     $("#productTable").querySelectorAll(".delete-product").forEach(button=>button.addEventListener("click",()=>deleteRecord("/api/products",button.dataset.id,"este producto",renderProducts)));
   }};draw();
   $("#productSearch").addEventListener("input",draw);$("#categoryFilter").addEventListener("change",draw);
-  const showProductForm=(product,editPassword)=>{openModal(product?"Editar producto":"Nuevo producto",`<form id="productForm" class="form-grid"><label>Codigo<input name="code" required value="${escapeHtml(product?.code||"")}"></label><label>Nombre<input name="name" required value="${escapeHtml(product?.name||"")}"></label><label>Descripcion<textarea name="description">${escapeHtml(product?.description||"")}</textarea></label><label>Categoria<select name="category">${categories.map(c=>`<option ${product?.category===c?"selected":""}>${c}</option>`).join("")}</select></label><label>Precio compra<input name="purchasePrice" type="number" min="0" required value="${product?.purchasePrice??""}"></label><label>Precio venta<input name="salePrice" type="number" min="0" required value="${product?.salePrice??""}"></label><label>Cantidad<input name="quantity" type="number" min="0" required value="${product?.quantity??""}"></label><label>Stock minimo<input name="minStock" type="number" min="0" required value="${product?.minStock??""}"></label><label>Estado<select name="active"><option value="true" ${product?.active!==false?"selected":""}>Activo</option><option value="false" ${product?.active===false?"selected":""}>Inactivo</option></select></label><label class="full">Vencimiento<input name="expirationDate" type="date" value="${escapeHtml(product?.expirationDate||"")}"></label><button class="primary full">${product?"Guardar cambios":"Crear"}</button></form>`);
+  const showProductForm=(product,editPassword)=>{openModal(product?"Editar producto":"Nuevo producto",`<form id="productForm" class="form-grid"><label>Codigo<input name="code" required value="${escapeHtml(product?.code||"")}"></label><label>Nombre<input name="name" required value="${escapeHtml(product?.name||"")}"></label><label>Descripcion<textarea name="description">${escapeHtml(product?.description||"")}</textarea></label><label>Categoria<select name="category">${categories.map(c=>`<option ${product?.category===c?"selected":""}>${c}</option>`).join("")}</select></label><label>Proveedor<select name="supplierId"><option value="">Sin proveedor</option>${suppliers.map(s=>`<option value="${s.id}" ${product?.supplierId===s.id?"selected":""}>${escapeHtml(s.name)}</option>`).join("")}</select></label><label>Peso neto<input name="netWeight" value="${escapeHtml(product?.netWeight||"")}"></label><label>Precio compra<input name="purchasePrice" type="number" min="0" required value="${product?.purchasePrice??""}"></label><label>Precio venta<input name="salePrice" type="number" min="0" required value="${product?.salePrice??""}"></label><label>Cantidad<input name="quantity" type="number" min="0" required value="${product?.quantity??""}"></label><label>Stock minimo<input name="minStock" type="number" min="0" required value="${product?.minStock??""}"></label><label>Estado<select name="active"><option value="true" ${product?.active!==false?"selected":""}>Activo</option><option value="false" ${product?.active===false?"selected":""}>Inactivo</option></select></label><label>Fecha ingreso<input name="entryDate" type="date" value="${escapeHtml(product?.entryDate||"")}"></label><label class="full">Vencimiento<input name="expirationDate" type="date" value="${escapeHtml(product?.expirationDate||"")}"></label><button class="primary full">${product?"Guardar cambios":"Crear"}</button></form>`);
     $("#modalBody").addEventListener("submit",async e=>{if(e.target.id!=="productForm")return;e.preventDefault();try{const data=Object.fromEntries(new FormData(e.target));data.active=data.active==="true";for(const key of ["purchasePrice","salePrice","quantity","minStock"])data[key]=Number(data[key]);await api(product?`/api/products/${encodeURIComponent(product.id)}`:"/api/products",{method:product?"PUT":"POST",body:JSON.stringify(data),editPassword});closeModal();toast(product?"Producto actualizado":"Producto creado");await renderProducts()}catch(error){toast(error.message,true)}});
   };
   if(canManage) $("#newProduct").addEventListener("click",()=>showProductForm(null));
@@ -314,15 +321,8 @@ async function renderAppointments(){
   }));
   content.querySelectorAll(".delete-appointment").forEach(button=>button.addEventListener("click",()=>deleteRecord("/api/appointments",button.dataset.id,"esta cita",renderAppointments)));
 }
-async function renderCatalog(){
-  const [products,categories]=await Promise.all([api("/api/catalog"),api("/api/categories").catch(()=>[])]);
-  content.innerHTML=`<div class="panel"><div class="panel-head"><h2>Catalogo</h2><div class="toolbar"><input id="catalogSearch" placeholder="Buscar"><select id="catalogCategory"><option value="">Todas</option>${categories.map(c=>`<option>${c}</option>`).join("")}</select></div></div><div id="catalogGrid"></div></div>`;
-  const draw=()=>{const search=$("#catalogSearch").value.toLowerCase(),category=$("#catalogCategory").value;const rows=products.filter(p=>(!search||p.name.toLowerCase().includes(search))&&(!category||p.category===category));$("#catalogGrid").innerHTML=table(["Producto","Categoria","Precio","Disponibilidad","Accion"],rows.map(p=>`<tr><td>${escapeHtml(p.name)}</td><td>${p.category}</td><td>$${Number(p.salePrice).toLocaleString("es-CO")}</td><td>${p.quantity>0?"Disponible":"Agotado"}</td><td>${p.quantity>0&&currentUser.role==="Cliente"?`<button class="secondary" data-request="${p.id}">Solicitar</button>`:"-"}</td></tr>`).join("")||`<tr><td colspan="5" class="empty">No hay productos</td></tr>`);$("#catalogGrid").querySelectorAll("[data-request]").forEach(b=>b.addEventListener("click",async()=>{try{await api("/api/catalog/requests",{method:"POST",body:JSON.stringify({productId:b.dataset.request,quantity:1})});toast("Solicitud registrada")}catch(error){toast(error.message,true)}}));};draw();
-  $("#catalogSearch").addEventListener("input",draw);$("#catalogCategory").addEventListener("change",draw);
-}
-async function renderMyRequests(){const rows=await api("/api/catalog/requests");content.innerHTML=`<div class="panel"><h2>Mis solicitudes</h2>${table(["Producto","Cantidad","Estado","Fecha"],rows.map(r=>`<tr><td>${escapeHtml(r.productName)}</td><td>${r.quantity}</td><td>${r.status}</td><td>${new Date(r.date).toLocaleDateString("es-CO")}</td></tr>`).join(""))}</div>`;}
 async function renderReports(){
-  content.innerHTML=`<div class="panel"><h2>Reportes y alertas</h2><div class="toolbar"><button class="secondary" data-report="sales">Ventas</button><button class="secondary" data-report="purchases">Compras</button><button class="secondary" data-report="inventory">Inventario</button><button class="danger" data-report="alerts">Alertas</button></div><div id="reportResult"></div></div>`;
+  content.innerHTML=`<div class="panel"><h2>Reportes y alertas</h2><div class="toolbar"><button class="secondary" data-report="sales">Ventas</button><button class="secondary" data-report="purchases">Compras</button><button class="secondary" data-report="inventory">Inventario</button><button class="secondary" data-report="providers">Proveedores</button><button class="secondary" data-report="top-products">Mas vendidos</button><button class="secondary" data-report="income">Ingresos del mes</button><button class="danger" data-report="alerts">Alertas</button></div><div id="reportResult"></div></div>`;
   content.querySelectorAll("[data-report]").forEach(btn=>btn.addEventListener("click",async()=>{try{const data=await api(`/api/reports/${btn.dataset.report}`);$("#reportResult").innerHTML=`<pre style="overflow:auto">${escapeHtml(JSON.stringify(data,null,2))}</pre>`}catch(error){toast(error.message,true)}}));
 }
 

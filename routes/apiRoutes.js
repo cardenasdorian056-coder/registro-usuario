@@ -37,15 +37,6 @@ function createApiRouter(repository) {
     res.json(appointments);
   });
 
-  router.post("/registration-requests", async (req, res, next) => {
-    try { res.status(201).json(await service.requestRegistration(req.body)); } catch (error) { next(error); }
-  });
-  router.get("/registration-requests", auth, allow("Administrador"), (req, res) =>
-    res.json(repository.list("registrationRequests", req.query)));
-  router.post("/registration-requests/:id/decision", auth, allow("Administrador"), async (req, res, next) => {
-    try { res.json(await service.resolveRegistration(req.params.id, req.body.decision)); } catch (error) { next(error); }
-  });
-
   router.get("/users", auth, allow("Administrador"), (req, res) =>
     res.json(repository.list("users").map(service.publicUser)));
   router.post("/users", auth, allow("Administrador"), async (req, res, next) => {
@@ -57,8 +48,9 @@ function createApiRouter(repository) {
   router.delete("/users/:id", auth, allow("Administrador"), requireEditPassword, (req, res, next) => {
     try {
       assert(req.params.id !== req.user.id, "No puedes eliminar tu propio usuario", 409);
-      assert(repository.remove("users", req.params.id), "Usuario no encontrado", 404);
-      res.json({ message: "Usuario eliminado" });
+      assert(repository.get("users", req.params.id), "Usuario no encontrado", 404);
+      assert(repository.update("users", req.params.id, { active: false }), "No fue posible inactivar el usuario", 409);
+      res.json({ message: "Usuario inactivado" });
     } catch (error) { next(error); }
   });
 
@@ -68,37 +60,53 @@ function createApiRouter(repository) {
     try {
       assert(requiredText(req.body.name), "El nombre es obligatorio");
       assert(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(req.body.email || ""), "Correo invalido");
+      assert(requiredText(req.body.document || req.body.cedula), "La cedula es obligatoria");
+      assert(requiredText(req.body.phone), "El telefono es obligatorio");
       res.status(201).json(repository.add("customers", { ...req.body, active: req.body.active !== false }));
     } catch (error) { next(error); }
   });
   router.put("/customers/:id", auth, allow("Administrador", "Empleado"), requireEditPassword, (req, res, next) => {
     try {
       assert(repository.get("customers", req.params.id), "Cliente no encontrado", 404);
+      assert(requiredText(req.body.name || repository.get("customers", req.params.id).name), "El nombre es obligatorio");
+      const data = { ...repository.get("customers", req.params.id), ...req.body };
+      assert(requiredText(data.document || data.cedula), "La cedula es obligatoria");
+      assert(requiredText(data.phone), "El telefono es obligatorio");
+      assert(!repository.list("customers").some(customer => customer.id !== req.params.id && ((customer.document || customer.cedula) === (data.document || data.cedula))), "Ya existe un cliente con esa cedula", 409);
       res.json(repository.update("customers", req.params.id, req.body));
     } catch (error) { next(error); }
   });
   router.delete("/customers/:id", auth, allow("Administrador", "Empleado"), requireEditPassword, (req, res, next) => {
     try {
-      assert(repository.remove("customers", req.params.id), "Cliente no encontrado", 404);
-      res.json({ message: "Cliente eliminado" });
+      assert(repository.get("customers", req.params.id), "Cliente no encontrado", 404);
+      repository.update("customers", req.params.id, { active: false });
+      res.json({ message: "Cliente inactivado" });
     } catch (error) { next(error); }
   });
 
   router.get("/categories", auth, (req, res) => res.json(repository.list("categories")));
-  router.get("/catalog", (req, res) => res.json(repository.list("products", req.query).filter(p => p.active)));
-  router.post("/catalog/requests", auth, allow("Cliente"), (req, res, next) => {
+  router.post("/categories", auth, allow("Administrador"), (req, res, next) => {
     try {
-      const product = repository.get("products", req.body.productId); assert(product, "Producto no encontrado", 404);
-      assert(Number.isInteger(Number(req.body.quantity)) && Number(req.body.quantity) > 0, "Cantidad invalida");
-      assert(product.quantity >= Number(req.body.quantity), "Producto sin disponibilidad suficiente", 409);
-      res.status(201).json(repository.add("productRequests", { productId: product.id, productName: product.name, quantity: Number(req.body.quantity), customerId: req.user.id, status: "Pendiente", date: new Date().toISOString() }));
+      assert(requiredText(req.body.name), "El nombre de la categoria es obligatorio");
+      const categories = repository.list("categories");
+      assert(!categories.some(category => String(category).toLowerCase() === req.body.name.trim().toLowerCase()), "La categoria ya existe", 409);
+      res.status(201).json({ name: repository.addCategory(req.body.name.trim()) });
     } catch (error) { next(error); }
   });
-  router.get("/catalog/requests", auth, allow("Administrador", "Empleado", "Cliente"), (req, res) => {
-    const requests = repository.list("productRequests");
-    res.json(req.user.role === "Cliente" ? requests.filter(r => r.customerId === req.user.id) : requests);
+  router.put("/categories/:name", auth, allow("Administrador"), (req, res, next) => {
+    try {
+      assert(requiredText(req.body.name), "El nombre de la categoria es obligatorio");
+      const result = repository.updateCategory(decodeURIComponent(req.params.name), req.body.name.trim());
+      assert(result, "Categoria no encontrada", 404);
+      res.json({ name: result });
+    } catch (error) { next(error); }
   });
-
+  router.delete("/categories/:name", auth, allow("Administrador"), (req, res, next) => {
+    try {
+      assert(repository.removeCategory(decodeURIComponent(req.params.name)), "La categoria no existe o tiene productos asociados", 409);
+      res.json({ message: "Categoria eliminada" });
+    } catch (error) { next(error); }
+  });
   router.get("/products", auth, allow("Administrador", "Empleado", "Enfermera"), (req, res) => {
     const products = repository.list("products", req.query);
     res.json(req.user.role === "Administrador" ? products : products.map(({ id, code, name, category, salePrice, quantity, minStock, expirationDate, active }) => ({ id, code, name, category, salePrice, quantity, minStock, expirationDate, active })));
@@ -111,8 +119,15 @@ function createApiRouter(repository) {
   });
   router.delete("/products/:id", auth, allow("Administrador"), requireEditPassword, (req, res, next) => {
     try {
-      assert(repository.remove("products", req.params.id), "Producto no encontrado", 404);
-      res.json({ message: "Producto eliminado" });
+      assert(repository.get("products", req.params.id), "Producto no encontrado", 404);
+      repository.update("products", req.params.id, { active: false });
+      res.json({ message: "Producto inactivado" });
+    } catch (error) { next(error); }
+  });
+  router.post("/products/:id/restock", auth, allow("Administrador", "Empleado"), (req, res, next) => {
+    try {
+      const movement = service.restockProduct(req.params.id, req.body.quantity, req.user);
+      res.status(201).json(movement);
     } catch (error) { next(error); }
   });
 
@@ -120,31 +135,66 @@ function createApiRouter(repository) {
   router.post("/suppliers", auth, allow("Administrador"), (req, res, next) => {
     try {
       assert(requiredText(req.body.name), "El nombre es obligatorio");
+      assert(requiredText(req.body.nit), "El NIT es obligatorio");
+      assert(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(req.body.email || ""), "Correo invalido");
+      assert(!repository.list("suppliers").some(s => s.nit && s.nit === req.body.nit), "Ya existe un proveedor con ese NIT", 409);
       res.status(201).json(repository.add("suppliers", { ...req.body, active: req.body.active !== false }));
     } catch (error) { next(error); }
   });
   router.put("/suppliers/:id", auth, allow("Administrador"), requireEditPassword, (req, res, next) => {
     try {
       assert(repository.get("suppliers", req.params.id), "Proveedor no encontrado", 404);
+      const data = { ...repository.get("suppliers", req.params.id), ...req.body };
+      assert(requiredText(data.name), "El nombre es obligatorio");
+      assert(requiredText(data.nit), "El NIT es obligatorio");
+      assert(!repository.list("suppliers").some(supplier => supplier.id !== req.params.id && supplier.nit === data.nit), "Ya existe un proveedor con ese NIT", 409);
       res.json(repository.update("suppliers", req.params.id, req.body));
     } catch (error) { next(error); }
   });
   router.delete("/suppliers/:id", auth, allow("Administrador"), requireEditPassword, (req, res, next) => {
     try {
-      assert(repository.remove("suppliers", req.params.id), "Proveedor no encontrado", 404);
-      res.json({ message: "Proveedor eliminado" });
+      assert(repository.get("suppliers", req.params.id), "Proveedor no encontrado", 404);
+      repository.update("suppliers", req.params.id, { active: false });
+      res.json({ message: "Proveedor inactivado" });
     } catch (error) { next(error); }
   });
 
   router.get("/purchases", auth, allow("Administrador", "Empleado"), (req, res) => res.json(repository.list("purchases", req.query)));
+  router.get("/purchases/:id", auth, allow("Administrador", "Empleado"), (req, res, next) => {
+    const purchase = repository.get("purchases", req.params.id);
+    if (!purchase) return next(Object.assign(new Error("Compra no encontrada"), { status: 404 }));
+    res.json(purchase);
+  });
   router.post("/purchases", auth, allow("Administrador", "Empleado"), (req, res, next) => {
     try { res.status(201).json(service.createPurchase(req.body, req.user)); } catch (error) { next(error); }
   });
+  router.put("/purchases/:id", auth, allow("Administrador"), (req, res, next) => {
+    try { res.json(service.updatePurchase(req.params.id, req.body, req.user)); } catch (error) { next(error); }
+  });
+  router.delete("/purchases/:id", auth, allow("Administrador"), requireEditPassword, (req, res, next) => {
+    try { res.json(service.annulPurchase(req.params.id)); } catch (error) { next(error); }
+  });
   router.get("/sales", auth, allow("Administrador", "Empleado", "Enfermera"), (req, res) => res.json(repository.list("sales", req.query)));
+  router.get("/sales/:id", auth, allow("Administrador", "Empleado", "Enfermera"), (req, res, next) => {
+    const sale = repository.get("sales", req.params.id);
+    if (!sale) return next(Object.assign(new Error("Venta no encontrada"), { status: 404 }));
+    res.json(sale);
+  });
   router.post("/sales", auth, allow("Administrador", "Empleado", "Enfermera"), (req, res, next) => {
     try { res.status(201).json(service.createSale(req.body, req.user)); } catch (error) { next(error); }
   });
+  router.put("/sales/:id", auth, allow("Administrador", "Empleado"), (req, res, next) => {
+    try { res.json(service.updateSale(req.params.id, req.body, req.user)); } catch (error) { next(error); }
+  });
+  router.delete("/sales/:id", auth, allow("Administrador"), requireEditPassword, (req, res, next) => {
+    try { res.json(service.annulSale(req.params.id)); } catch (error) { next(error); }
+  });
   router.get("/movements", auth, allow("Administrador", "Empleado"), (req, res) => res.json(repository.list("movements", req.query)));
+  router.get("/movements/:id", auth, allow("Administrador", "Empleado"), (req, res, next) => {
+    const movement = repository.get("movements", req.params.id);
+    if (!movement) return next(Object.assign(new Error("Movimiento no encontrado"), { status: 404 }));
+    res.json(movement);
+  });
   router.post("/movements", auth, allow("Administrador", "Empleado"), (req, res, next) => {
     try { res.status(201).json(service.adjustInventory(req.body.productId, req.body.quantity, req.body.type, req.body.reason, req.user)); } catch (error) { next(error); }
   });
@@ -183,7 +233,6 @@ function createApiRouter(repository) {
     };
     if (req.user.role === "Administrador") {
       summary.purchaseCount = repository.list("purchases").length;
-      summary.pendingRequests = repository.list("registrationRequests").filter(r => r.status === "Pendiente").length;
     }
     res.json(summary);
   });
@@ -242,6 +291,25 @@ function createApiRouter(repository) {
     res.json(analytics);
   });
 
+  router.get("/reports/providers", auth, allow("Administrador"), (req, res) =>
+    res.json(repository.list("suppliers").map(({ name, laboratory, nit, email, phone, address }) =>
+      ({ name, laboratory, nit, email, phone, address })))
+  );
+  router.get("/reports/top-products", auth, allow("Administrador"), (req, res) => {
+    const month = String(req.query.month || new Date().toISOString().slice(0, 7));
+    const totals = new Map();
+    repository.list("sales").filter(sale => sale.status !== "Anulada" && String(sale.date).slice(0, 7) === month).forEach(sale => {
+      (sale.items || []).forEach(item => totals.set(item.productId, (totals.get(item.productId) || 0) + Number(item.quantity)));
+    });
+    res.json([...totals].map(([productId, quantity]) => ({
+      productId, name: repository.get("products", productId)?.name || "Producto eliminado", quantity
+    })).sort((a, b) => b.quantity - a.quantity));
+  });
+  router.get("/reports/income", auth, allow("Administrador"), (req, res) => {
+    const month = String(req.query.month || new Date().toISOString().slice(0, 7));
+    const sales = repository.list("sales").filter(sale => sale.status !== "Anulada" && String(sale.date).slice(0, 7) === month);
+    res.json({ month, total: sales.reduce((sum, sale) => sum + Number(sale.total || 0), 0), sales: sales.length });
+  });
   router.get("/reports/sales", auth, allow("Administrador"), (req, res) => res.json(repository.list("sales")));
   router.get("/reports/purchases", auth, allow("Administrador"), (req, res) => res.json(repository.list("purchases")));
   router.get("/reports/inventory", auth, allow("Administrador", "Empleado"), (req, res) => res.json(repository.list("products")));

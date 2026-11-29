@@ -25,21 +25,6 @@ test("inicio de sesion, proteccion y dashboard", async () => {
   } finally { server.close(); }
 });
 
-test("registro, aprobacion y acceso del nuevo usuario", async () => {
-  const { server, base } = await start();
-  try {
-    let response = await fetch(`${base}/api/registration-requests`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Usuario nuevo", email: "nuevo2@demo.local", password: "Nuevo123*", role: "Empleado" }) });
-    assert.equal(response.status, 201);
-    const request = await response.json();
-    response = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "admin@donmarcos.demo", password: "Demo123*" }) });
-    const admin = await response.json();
-    response = await fetch(`${base}/api/registration-requests/${request.id}/decision`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` }, body: JSON.stringify({ decision: "Aprobada" }) });
-    assert.equal(response.status, 200);
-    response = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "nuevo2@demo.local", password: "Nuevo123*" }) });
-    assert.equal(response.status, 200);
-  } finally { server.close(); }
-});
-
 test("venta actualiza inventario y permiso empleado puede operar", async () => {
   const { server, base } = await start();
   try {
@@ -157,7 +142,6 @@ test("panel muestra analiticas vacias y calcula ventas al registrar transaccione
     assert.equal(analytics.topEmployee, undefined);
     assert.equal(analytics.frequentCustomer, undefined);
     const dashboard = await (await fetch(`${base}/api/dashboard`, { headers: { authorization: `Bearer ${employee.token}` } })).json();
-    assert.equal(dashboard.pendingRequests, undefined);
   } finally { server.close(); }
 });
 

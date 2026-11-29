@@ -48,9 +48,7 @@ Los perfiles aceptan foto JPG, PNG o WebP de hasta 1 MB. Al no haber base de dat
 ## API principal
 
 - `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`
-- `/api/registration-requests`
 - `/api/users`, `/api/customers`
-- `/api/catalog`, `/api/catalog/requests`
 - `/api/products`, `/api/categories`
 - `/api/suppliers`, `/api/purchases`, `/api/sales`
 - `/api/movements`, `/api/appointments`
@@ -73,9 +71,6 @@ npm run test:integration
 **HU-001 - Iniciar sesion**  
 Como usuario registrado, quiero iniciar sesion con mis credenciales para acceder a las funciones de mi rol. Criterios: validar correo y contrasena, rechazar credenciales incorrectas y bloquear rutas sin permiso.
 
-**HU-002 - Aprobar solicitudes**  
-Como administrador, quiero revisar solicitudes pendientes para crear cuentas aprobadas. Criterios: aprobar crea un usuario activo y rechazar cambia el estado sin crear cuenta.
-
 **HU-003 - Gestionar usuarios**  
 Como administrador, quiero crear y actualizar usuarios para asignar roles y desactivar cuentas.
 
@@ -86,7 +81,7 @@ Como empleado o administrador, quiero registrar y consultar clientes para relaci
 Como administrador, quiero crear, editar y desactivar productos para mantener el catalogo e inventario.
 
 **HU-006 - Consultar inventario**  
-Como empleado, quiero consultar existencias, filtros y alertas para operar comercialmente con datos actualizados.
+Como empleado, quiero consultar los productos y sus existencias desde el modulo de productos para operar comercialmente.
 
 **HU-007 - Registrar proveedores**  
 Como administrador, quiero administrar proveedores para vincularlos a compras.
@@ -102,12 +97,6 @@ Como administrador o empleado, quiero registrar entradas, salidas y ajustes auto
 
 **HU-011 - Gestionar citas**  
 Como enfermera o administrador, quiero crear, modificar y cancelar citas sin duplicar un horario del profesional.
-
-**HU-012 - Consultar catalogo**  
-Como cliente, quiero buscar productos disponibles y solicitar cantidades permitidas por el inventario.
-
-**HU-013 - Consultar mis citas y solicitudes**  
-Como cliente, quiero ver mis citas y solicitudes sin acceder a otros datos.
 
 **HU-014 - Consultar reportes**  
 Como administrador, quiero consultar ventas, compras, inventario y alertas para tomar decisiones.
@@ -132,16 +121,14 @@ Como administrador, quiero consultar ventas, compras, inventario y alertas para 
 | RF-014 | Todo movimiento registra producto, tipo, cantidad, fecha, responsable y motivo. |
 | RF-015 | Cita rechaza profesional, fecha y hora duplicados no cancelados. |
 | RF-016 | Cita admite solo Pendiente, Confirmada, Atendida o Cancelada. |
-| RF-017 | Cliente solo consulta sus solicitudes y citas. |
 | RF-018 | Dashboard calcula indicadores a partir de datos simulados actuales. |
 | RF-019 | Reportes exponen ventas, compras, inventario y alertas. |
-| RF-020 | Catalogo permite buscar y filtrar productos activos por categoria. |
 
 ## Requisitos no funcionales
 
 | Codigo | Criterio verificable |
 |---|---|
-| RNF-001 | Contrasenas de demostracion y solicitudes se almacenan como hash bcrypt. |
+| RNF-001 | Las contrasenas de demostracion se almacenan como hash bcrypt. |
 | RNF-002 | Entradas obligatorias, emails, numeros y roles son validados en backend. |
 | RNF-003 | Errores de operacion se devuelven en JSON con estado y mensaje comprensible. |
 | RNF-004 | El frontend es adaptable desde resoluciones de escritorio hasta 800 px. |
